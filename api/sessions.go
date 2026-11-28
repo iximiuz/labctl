@@ -14,11 +14,20 @@ type Session struct {
 	AccessToken string `json:"accessToken"`
 
 	AuthURL string `json:"authUrl"`
+
+	// UserCode is the confirmation code to type on the authorization page.
+	// Only returned on creation; empty when the server doesn't support it.
+	UserCode string `json:"userCode"`
 }
 
 func (c *Client) CreateSession(ctx context.Context) (*Session, error) {
+	body, err := toJSONBody(map[string]any{"userCode": true})
+	if err != nil {
+		return nil, err
+	}
+
 	var s Session
-	return &s, c.PostInto(ctx, "/sessions", nil, nil, nil, &s)
+	return &s, c.PostInto(ctx, "/sessions", nil, nil, body, &s)
 }
 
 func (c *Client) GetSession(ctx context.Context, id string) (*Session, error) {

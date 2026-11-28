@@ -137,6 +137,11 @@ func runLogin(ctx context.Context, cli labcli.CLI, opts loginOptions) error {
 
 	browser.OpenWithFallbackMessage(cli, ses.AuthURL)
 
+	if len(ses.UserCode) == 8 {
+		cli.PrintAux("\n")
+		cli.PrintAux("Confirmation code (type it on the opened page): %s-%s\n", ses.UserCode[:4], ses.UserCode[4:])
+	}
+
 	cli.PrintAux("\n")
 
 	s := spinner.New(spinner.CharSets[39], 300*time.Millisecond)
