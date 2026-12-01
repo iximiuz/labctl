@@ -1,10 +1,11 @@
 // Package ide centralizes the logic for opening labctl playgrounds in local
-// IDEs (VSCode-family editors and Zed) over an SSH proxy.
+// IDEs (VSCode-family editors and Zed) over an SSH proxy and JetBrains IDEs via Toolbox.
 package ide
 
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -17,10 +18,11 @@ const (
 	Cursor      = "cursor"
 	Windsurf    = "windsurf"
 	Zed         = "zed"
+	JetBrains   = "jetbrains"
 )
 
 // Supported lists the IDE CLI names labctl knows how to open, in display order.
-var Supported = []string{Antigravity, VSCode, Cursor, Windsurf, Zed}
+var Supported = []string{Antigravity, VSCode, Cursor, Windsurf, Zed, JetBrains}
 
 // IsSupported reports whether name is one of the supported IDEs.
 func IsSupported(name string) bool {
@@ -49,6 +51,10 @@ func SupportedList() string {
 
 // EnsureInstalled returns a friendly error if the IDE's CLI binary isn't on PATH.
 func EnsureInstalled(ide string) error {
+	if ide == JetBrains {
+		// Opened via the Toolbox URL handler; there is no CLI binary to look up.
+		return nil
+	}
 	if _, err := exec.LookPath(Binary(ide)); err != nil {
 		return fmt.Errorf("couldn't find the %q binary in PATH - is %s installed and its CLI command available?", Binary(ide), ide)
 	}
@@ -57,15 +63,28 @@ func EnsureInstalled(ide string) error {
 
 // LaunchArgs returns the arguments to pass to the IDE binary to open workDir on
 // the remote machine reachable at host:port as user over the SSH proxy.
+// For JetBrains, it returns a single Toolbox URL to open instead.
 func LaunchArgs(ide, user, host, port, workDir string) []string {
-	if ide == Zed {
+	switch ide {
+	case Zed:
 		// Zed opens a remote folder via a positional ssh:// URI.
 		return []string{fmt.Sprintf("ssh://%s@%s:%s%s", user, host, port, workDir)}
-	}
-	// VSCode-family editors use the --folder-uri flag.
-	return []string{
-		"--folder-uri",
-		fmt.Sprintf("vscode-remote://ssh-remote+%s@%s:%s%s", user, host, port, workDir),
+	case JetBrains:
+		// JetBrains IDEs open via a Toolbox universal link.
+		q := url.Values{
+			"h":           {host},
+			"u":           {user},
+			"p":           {port},
+			"projectHint": {workDir},
+			"launchIde":   {"true"},
+		}
+		return []string{"jetbrains://gateway/ssh/environment?" + q.Encode()}
+	default:
+		// VSCode-family editors use the --folder-uri flag.
+		return []string{
+			"--folder-uri",
+			fmt.Sprintf("vscode-remote://ssh-remote+%s@%s:%s%s", user, host, port, workDir),
+		}
 	}
 }
 
