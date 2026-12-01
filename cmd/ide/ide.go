@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/iximiuz/labctl/internal/browser"
 	"github.com/iximiuz/labctl/internal/completion"
 	ideutil "github.com/iximiuz/labctl/internal/ide"
 	"github.com/iximiuz/labctl/internal/labcli"
@@ -95,11 +96,13 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 	var opts options
 
 	cmd := &cobra.Command{
-		Use:   "ide <antigravity|code|cursor|windsurf|zed> <playground-id>",
+		Use:   "ide <antigravity|code|cursor|windsurf|zed|jetbrains> <playground-id>",
 		Short: `Open a playground in a local IDE`,
 		Long: `Start an SSH proxy to the playground and open it in the specified IDE.
 
 Optionally clone one or more Git repositories into the playground before opening.
+
+The "jetbrains" option requires JetBrains Toolbox.
 
 Example:
 
@@ -175,6 +178,7 @@ func ideCompletion(cli labcli.CLI) completion.CompletionFunc {
 				ideutil.Cursor + "\tCursor",
 				ideutil.Windsurf + "\tWindsurf",
 				ideutil.Zed + "\tZed",
+				ideutil.JetBrains + "\tJetBrains",
 			}, cobra.ShellCompDirectiveNoFileComp
 		case 1:
 			return completion.ActivePlays(cli)(cmd, nil, toComplete)
@@ -302,15 +306,19 @@ func runIDE(ctx context.Context, cli labcli.CLI, opts *options) error {
 
 	ideArgs := ideutil.LaunchArgs(opts.ide, opts.user, localHost, localPort, workDir)
 
-	cli.PrintAux("Opening %s...\n", opts.ide)
-	cli.PrintAux("Running: %s %s\n", opts.ide, strings.Join(ideArgs, " "))
+	if opts.ide == ideutil.JetBrains {
+		browser.OpenWithFallbackMessage(cli, ideArgs[0])
+	} else {
+		cli.PrintAux("Opening %s...\n", opts.ide)
+		cli.PrintAux("Running: %s %s\n", opts.ide, strings.Join(ideArgs, " "))
 
-	ideCmd := ideutil.Command(ctx, opts.ide, ideArgs)
-	ideCmd.Stdout = os.Stdout
-	ideCmd.Stderr = os.Stderr
-	ideCmd.Stdin = os.Stdin
-	if err := ideCmd.Start(); err != nil {
-		return fmt.Errorf("couldn't open %s: %w", opts.ide, err)
+		ideCmd := ideutil.Command(ctx, opts.ide, ideArgs)
+		ideCmd.Stdout = os.Stdout
+		ideCmd.Stderr = os.Stderr
+		ideCmd.Stdin = os.Stdin
+		if err := ideCmd.Start(); err != nil {
+			return fmt.Errorf("couldn't open %s: %w", opts.ide, err)
+		}
 	}
 
 	cli.PrintAux("\n# If the IDE fails to connect, add the following to your ~/.ssh/config:\n")
@@ -323,8 +331,13 @@ func runIDE(ctx context.Context, cli labcli.CLI, opts *options) error {
 	cli.PrintAux("  StrictHostKeyChecking no\n")
 	cli.PrintAux("  UserKnownHostsFile /dev/null\n")
 
-	cli.PrintAux("\nIDE is connected. Press Ctrl+C to stop the SSH proxy.\n")
-
+	if opts.ide == ideutil.JetBrains {
+		cli.PrintAux("\nConfirm the connection in JetBrains Toolbox.\n")
+		cli.PrintAux("\nIf no IDE is installed on this playground yet, choose one under \"Install a tool\" in Toolbox. The installation can take a few minutes.\n")
+		cli.PrintAux("\nPress Ctrl+C to stop the SSH proxy.\n")
+	} else {
+		cli.PrintAux("\nIDE is connected. Press Ctrl+C to stop the SSH proxy.\n")
+	}
 	<-ctx.Done()
 
 	return nil

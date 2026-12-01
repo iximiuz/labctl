@@ -117,7 +117,7 @@ labctl ssh <playground-id>
 labctl ssh <playground-id> -- ls -la /
 ```
 
-### Using IDE (VS Code, Cursor, Windsurf) to access playgrounds
+### Using IDE (VS Code, Cursor, Windsurf, JetBrains) to access playgrounds
 
 The `labctl ide` command opens a playground directly in your local IDE:
 
@@ -142,6 +142,23 @@ labctl ide code $PLAY_ID --workdir projects --repo https://github.com/foo/bar --
 ```sh
 labctl ide code $PLAY_ID --forward-agent --repo git@github.com:user/private-repo
 ```
+
+To open a playground in a JetBrains IDE (IntelliJ IDEA, GoLand, PyCharm, and others),
+install [JetBrains Toolbox](https://www.jetbrains.com/toolbox-app/) and use `jetbrains`:
+
+```sh
+labctl ide jetbrains $PLAY_ID
+```
+
+The command opens a Toolbox link. Confirm the connection in Toolbox.
+The first time you connect to a playground, no IDE is installed on it yet:
+choose one under **Install a tool**, and Toolbox installs the IDE backend on the playground.
+Your local IDE then connects to it as a client.
+The backend needs at least 4 vCPUs and 8 GB of RAM, so use a playground that is large enough (for example, `golang`).
+
+> [!NOTE]
+> In testing with IntelliJ IDEA 2026.3, the first remote session reset the local IDE theme and editor color scheme.
+> If this happens, restore them in **Settings | Appearance & Behavior | Appearance** and **Settings | Editor | Color Scheme**.
 
 Alternatively, you can use `labctl ssh-proxy` to start a raw SSH proxy and connect manually:
 
