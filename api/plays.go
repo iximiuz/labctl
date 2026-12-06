@@ -384,6 +384,7 @@ func LooksLikePlayID(v string) bool {
 type Machine struct {
 	Name      string           `json:"name"`
 	Users     []MachineUser    `json:"users"`
+	Kernel    *MachineKernel   `json:"kernel,omitempty"`
 	Resources MachineResources `json:"resources"`
 }
 
@@ -575,8 +576,15 @@ func (c *Client) SetPlayMaxPlayTime(ctx context.Context, id string, maxPlayTimeM
 	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
 }
 
-func (c *Client) RebootPlayMachine(ctx context.Context, id, machine string) (*Play, error) {
-	body, err := toJSONBody(map[string]any{"action": "machine.reboot", "machine": machine})
+// RebootPlayMachine reboots the machine. A non-empty lsm changes the Linux
+// Security Module its kernel boots with ("none" turns it off).
+func (c *Client) RebootPlayMachine(ctx context.Context, id, machine, lsm string) (*Play, error) {
+	req := map[string]any{"action": "machine.reboot", "machine": machine}
+	if lsm != "" {
+		req["lsm"] = lsm
+	}
+
+	body, err := toJSONBody(req)
 	if err != nil {
 		return nil, err
 	}
@@ -595,8 +603,15 @@ func (c *Client) StopPlayMachine(ctx context.Context, id, machine string) (*Play
 	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
 }
 
-func (c *Client) RestartPlayMachine(ctx context.Context, id, machine string) (*Play, error) {
-	body, err := toJSONBody(map[string]any{"action": "machine.restart", "machine": machine})
+// RestartPlayMachine starts the stopped machine again. A non-empty lsm changes
+// the Linux Security Module its kernel boots with ("none" turns it off).
+func (c *Client) RestartPlayMachine(ctx context.Context, id, machine, lsm string) (*Play, error) {
+	req := map[string]any{"action": "machine.restart", "machine": machine}
+	if lsm != "" {
+		req["lsm"] = lsm
+	}
+
+	body, err := toJSONBody(req)
 	if err != nil {
 		return nil, err
 	}

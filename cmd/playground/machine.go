@@ -3,6 +3,8 @@ package playground
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -29,7 +31,9 @@ func newMachineCommand(cli labcli.CLI) *cobra.Command {
 }
 
 func newMachineRebootCommand(cli labcli.CLI) *cobra.Command {
-	return &cobra.Command{
+	var lsm string
+
+	cmd := &cobra.Command{
 		Use:   "reboot <playground-id> <machine>",
 		Short: "Reboot a machine of a running playground session",
 		Args:  cobra.ExactArgs(2),
@@ -42,16 +46,23 @@ func newMachineRebootCommand(cli labcli.CLI) *cobra.Command {
 			}
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		},
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			return validateLSM(lsm)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return labcli.WrapStatusError(runRebootMachine(cmd.Context(), cli, args[0], args[1]))
+			return labcli.WrapStatusError(runRebootMachine(cmd.Context(), cli, args[0], args[1], lsm))
 		},
 	}
+
+	addLSMFlag(cmd, &lsm, "Linux Security Module to boot the machine with")
+
+	return cmd
 }
 
-func runRebootMachine(ctx context.Context, cli labcli.CLI, playID, machine string) error {
+func runRebootMachine(ctx context.Context, cli labcli.CLI, playID, machine, lsm string) error {
 	cli.PrintAux("Rebooting machine %s of playground %s...\n", machine, playID)
 
-	if _, err := cli.Client().RebootPlayMachine(ctx, playID, machine); err != nil {
+	if _, err := cli.Client().RebootPlayMachine(ctx, playID, machine, lsm); err != nil {
 		return fmt.Errorf("couldn't reboot the machine: %w", err)
 	}
 
@@ -91,7 +102,9 @@ func runStopMachine(ctx context.Context, cli labcli.CLI, playID, machine string)
 }
 
 func newMachineRestartCommand(cli labcli.CLI) *cobra.Command {
-	return &cobra.Command{
+	var lsm string
+
+	cmd := &cobra.Command{
 		Use:   "restart <playground-id> <machine>",
 		Short: "Restart a previously stopped machine of a running playground session",
 		Args:  cobra.ExactArgs(2),
@@ -104,16 +117,23 @@ func newMachineRestartCommand(cli labcli.CLI) *cobra.Command {
 			}
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		},
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			return validateLSM(lsm)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return labcli.WrapStatusError(runRestartMachine(cmd.Context(), cli, args[0], args[1]))
+			return labcli.WrapStatusError(runRestartMachine(cmd.Context(), cli, args[0], args[1], lsm))
 		},
 	}
+
+	addLSMFlag(cmd, &lsm, "Linux Security Module to boot the machine with")
+
+	return cmd
 }
 
-func runRestartMachine(ctx context.Context, cli labcli.CLI, playID, machine string) error {
+func runRestartMachine(ctx context.Context, cli labcli.CLI, playID, machine, lsm string) error {
 	cli.PrintAux("Restarting machine %s of playground %s...\n", machine, playID)
 
-	if _, err := cli.Client().RestartPlayMachine(ctx, playID, machine); err != nil {
+	if _, err := cli.Client().RestartPlayMachine(ctx, playID, machine, lsm); err != nil {
 		return fmt.Errorf("couldn't restart the machine: %w", err)
 	}
 
@@ -235,5 +255,25 @@ func runMachineJournal(ctx context.Context, cli labcli.CLI, playID, machine stri
 		return fmt.Errorf("journal stream failed: %w", err)
 	}
 
+	return nil
+}
+
+// lsmValues are the accepted --lsm values ("none" turns the LSM off).
+var lsmValues = []string{"none", "apparmor", "selinux-permissive", "selinux-enforcing"}
+
+func addLSMFlag(cmd *cobra.Command, lsm *string, usage string) {
+	cmd.Flags().StringVar(
+		lsm,
+		"lsm",
+		"",
+		usage+" (one of: "+strings.Join(lsmValues, ", ")+"; default: unchanged)",
+	)
+	_ = cmd.RegisterFlagCompletionFunc("lsm", cobra.FixedCompletions(lsmValues, cobra.ShellCompDirectiveNoFileComp))
+}
+
+func validateLSM(lsm string) error {
+	if lsm != "" && !slices.Contains(lsmValues, lsm) {
+		return labcli.NewStatusError(1, "unsupported --lsm value %q (supported: %s)", lsm, strings.Join(lsmValues, ", "))
+	}
 	return nil
 }

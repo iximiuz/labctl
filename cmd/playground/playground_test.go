@@ -1,6 +1,7 @@
 package playground
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -211,6 +212,50 @@ playground:
 	}
 	if noKernelMachine.Kernel != nil {
 		t.Errorf("Expected no-kernel machine kernel to be nil, got %+v", noKernelMachine.Kernel)
+	}
+}
+
+func TestReadManifestFile_KernelLSM(t *testing.T) {
+	content := `kind: playground
+name: lsm-playground
+playground:
+  machines:
+    - name: node-01
+      kernel:
+        source: ubuntu-22.04
+        lsm: selinux-enforcing
+    - name: node-02
+      kernel:
+        lsm: apparmor
+`
+
+	manifest, err := readManifestFile(createTempManifest(t, content))
+	if err != nil {
+		t.Fatalf("Failed to read manifest: %v", err)
+	}
+
+	for i, want := range []string{"selinux-enforcing", "apparmor"} {
+		if got := manifest.Playground.Machines[i].Kernel.LSM; got != want {
+			t.Errorf("Expected machine %d kernel lsm '%s', got '%s'", i, want, got)
+		}
+	}
+
+	// The lsm must survive both `labctl playground manifest` (YAML) and the
+	// create/update/start requests (JSON).
+	out, err := yaml.Marshal(manifest)
+	if err != nil {
+		t.Fatalf("Failed to marshal manifest: %v", err)
+	}
+	if !strings.Contains(string(out), "lsm: selinux-enforcing") {
+		t.Errorf("Expected marshaled YAML to contain 'lsm: selinux-enforcing', got:\n%s", out)
+	}
+
+	body, err := json.Marshal(manifest.Playground.Machines)
+	if err != nil {
+		t.Fatalf("Failed to marshal machines: %v", err)
+	}
+	if !strings.Contains(string(body), `"kernel":{"lsm":"apparmor"}`) {
+		t.Errorf(`Expected marshaled JSON to contain '"kernel":{"lsm":"apparmor"}', got: %s`, body)
 	}
 }
 

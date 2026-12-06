@@ -81,6 +81,8 @@ type machineStatusView struct {
 	// accepts SSH connections, so it can serve tunnels and run tasks. Scripts
 	// gate on this before driving a freshly started playground.
 	Ready bool `json:"ready" yaml:"ready"`
+	// LSM is the Linux Security Module the machine boots with (empty when off).
+	LSM string `json:"lsm,omitempty" yaml:"lsm,omitempty"`
 }
 
 type taskStatusView struct {
@@ -95,11 +97,15 @@ type taskStatusView struct {
 func newPlayStatusView(play *api.Play) playStatusView {
 	machines := make([]machineStatusView, 0, len(play.Machines))
 	for _, m := range play.Machines {
-		machines = append(machines, machineStatusView{
+		view := machineStatusView{
 			Name:  m.Name,
 			State: string(play.MachineState(m.Name)),
 			Ready: play.MachineReady(m.Name),
-		})
+		}
+		if m.Kernel != nil {
+			view.LSM = m.Kernel.LSM
+		}
+		machines = append(machines, view)
 	}
 
 	return playStatusView{
@@ -163,6 +169,9 @@ func printStatusTable(w io.Writer, view playStatusView) {
 		entry := fmt.Sprintf("%s=%s", m.Name, m.State)
 		if m.Ready {
 			entry += " (ready)"
+		}
+		if m.LSM != "" {
+			entry += " lsm=" + m.LSM
 		}
 		machines = append(machines, entry)
 	}

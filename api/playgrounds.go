@@ -94,6 +94,7 @@ type MachineDrive struct {
 type MachineKernel struct {
 	Source   string          `yaml:"source,omitempty" json:"source,omitempty"`
 	Snapshot *RemoteSnapshot `yaml:"snapshot,omitempty" json:"snapshot,omitempty"`
+	LSM      string          `yaml:"lsm,omitempty" json:"lsm,omitempty"` // apparmor | selinux-permissive | selinux-enforcing
 }
 
 type MachineNetworkInterface struct {

@@ -47,6 +47,7 @@ type startOptions struct {
 	asFreeTierUser bool
 
 	backend string
+	lsm     string
 
 	initConditions map[string]string
 
@@ -84,6 +85,14 @@ func newStartCommand(cli labcli.CLI) *cobra.Command {
 
 			if opts.backend != "" && !api.IsValidMachineBackend(api.MachineBackend(opts.backend)) {
 				return labcli.NewStatusError(1, "unsupported backend %q (supported: %v)", opts.backend, api.MachineBackends)
+			}
+
+			if opts.lsm != "" && opts.file != "" {
+				return labcli.NewStatusError(1, "can't use --lsm and --file flags at the same time")
+			}
+
+			if err := validateLSM(opts.lsm); err != nil {
+				return err
 			}
 
 			opts.playground = args[0]
@@ -196,6 +205,7 @@ func newStartCommand(cli labcli.CLI) *cobra.Command {
 		"",
 		fmt.Sprintf(`Use the specified backend for all playground VMs (supported: %v)`, api.MachineBackends),
 	)
+	addLSMFlag(cmd, &opts.lsm, "Linux Security Module to boot all playground VMs with")
 	flags.BoolVar(
 		&opts.withPortForwards,
 		"with-port-forwards",
@@ -241,8 +251,8 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 		}
 	}
 
-	// Override backend for all machines if requested
-	if opts.backend != "" {
+	// Override backend and/or LSM for all machines if requested
+	if opts.backend != "" || opts.lsm != "" {
 		playground, err := cli.Client().GetPlayground(ctx, opts.playground, nil)
 		if err != nil {
 			return fmt.Errorf("couldn't get the playground: %w", err)
@@ -251,7 +261,12 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 		machines := make([]api.PlaygroundMachine, len(playground.Machines))
 		copy(machines, playground.Machines)
 		for i := range machines {
-			machines[i].Backend = api.MachineBackend(opts.backend)
+			if opts.backend != "" {
+				machines[i].Backend = api.MachineBackend(opts.backend)
+			}
+			if opts.lsm != "" {
+				machines[i].Kernel = kernelWithLSM(machines[i].Kernel, opts.lsm)
+			}
 		}
 		req.Machines = machines
 	}
@@ -378,6 +393,21 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 	}
 
 	return nil
+}
+
+// kernelWithLSM returns a copy of the kernel with the --lsm value applied ("none" turns the LSM off).
+func kernelWithLSM(kernel *api.MachineKernel, lsm string) *api.MachineKernel {
+	updated := api.MachineKernel{}
+	if kernel != nil {
+		updated = *kernel
+	}
+
+	updated.LSM = lsm
+	if lsm == "none" {
+		updated.LSM = ""
+	}
+
+	return &updated
 }
 
 func listKnownPlaygrounds(ctx context.Context, cli labcli.CLI) string {
