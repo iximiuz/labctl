@@ -407,6 +407,11 @@ func kernelWithLSM(kernel *api.MachineKernel, lsm string) *api.MachineKernel {
 		updated.LSM = ""
 	}
 
+	// The API takes no empty kernel - none at all stands for the defaults.
+	if updated == (api.MachineKernel{}) {
+		return nil
+	}
+
 	return &updated
 }
 

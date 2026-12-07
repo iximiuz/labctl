@@ -10,6 +10,15 @@ import (
 	"github.com/iximiuz/labctl/internal/labcli"
 )
 
+// The API rejects an empty kernel, so a kernel left with nothing to say must go.
+func TestKernelWithLSMNoneLeavesNoEmptyKernel(t *testing.T) {
+	for _, kernel := range []*api.MachineKernel{nil, {LSM: "apparmor"}} {
+		if got := kernelWithLSM(kernel, "none"); got != nil {
+			t.Errorf("Expected no kernel for %+v, got %+v", kernel, *got)
+		}
+	}
+}
+
 func TestKernelWithLSM(t *testing.T) {
 	tests := []struct {
 		name   string
