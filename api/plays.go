@@ -382,10 +382,11 @@ func LooksLikePlayID(v string) bool {
 }
 
 type Machine struct {
-	Name      string           `json:"name"`
-	Users     []MachineUser    `json:"users"`
-	Kernel    *MachineKernel   `json:"kernel,omitempty"`
-	Resources MachineResources `json:"resources"`
+	Name       string           `json:"name"`
+	Users      []MachineUser    `json:"users"`
+	NestedVirt bool             `json:"nestedVirt,omitempty"`
+	Kernel     *MachineKernel   `json:"kernel,omitempty"`
+	Resources  MachineResources `json:"resources"`
 }
 
 // ResolveMachine returns the given machine name if it exists in the playground,

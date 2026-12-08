@@ -83,6 +83,8 @@ type machineStatusView struct {
 	Ready bool `json:"ready" yaml:"ready"`
 	// LSM is the Linux Security Module the machine boots with (empty when off).
 	LSM string `json:"lsm,omitempty" yaml:"lsm,omitempty"`
+	// NestedVirt tells if the machine can run VMs of its own.
+	NestedVirt bool `json:"nestedVirt,omitempty" yaml:"nestedVirt,omitempty"`
 }
 
 type taskStatusView struct {
@@ -98,9 +100,10 @@ func newPlayStatusView(play *api.Play) playStatusView {
 	machines := make([]machineStatusView, 0, len(play.Machines))
 	for _, m := range play.Machines {
 		view := machineStatusView{
-			Name:  m.Name,
-			State: string(play.MachineState(m.Name)),
-			Ready: play.MachineReady(m.Name),
+			Name:       m.Name,
+			State:      string(play.MachineState(m.Name)),
+			Ready:      play.MachineReady(m.Name),
+			NestedVirt: m.NestedVirt,
 		}
 		if m.Kernel != nil {
 			view.LSM = m.Kernel.LSM
@@ -172,6 +175,9 @@ func printStatusTable(w io.Writer, view playStatusView) {
 		}
 		if m.LSM != "" {
 			entry += " lsm=" + m.LSM
+		}
+		if m.NestedVirt {
+			entry += " nested-virt"
 		}
 		machines = append(machines, entry)
 	}

@@ -46,8 +46,9 @@ type startOptions struct {
 
 	asFreeTierUser bool
 
-	backend string
-	lsm     string
+	backend    string
+	lsm        string
+	nestedVirt bool
 
 	initConditions map[string]string
 
@@ -93,6 +94,10 @@ func newStartCommand(cli labcli.CLI) *cobra.Command {
 
 			if err := validateLSM(opts.lsm); err != nil {
 				return err
+			}
+
+			if opts.nestedVirt && opts.file != "" {
+				return labcli.NewStatusError(1, "can't use --nested-virt and --file flags at the same time")
 			}
 
 			opts.playground = args[0]
@@ -207,6 +212,12 @@ func newStartCommand(cli labcli.CLI) *cobra.Command {
 	)
 	addLSMFlag(cmd, &opts.lsm, "Linux Security Module to boot all playground VMs with")
 	flags.BoolVar(
+		&opts.nestedVirt,
+		"nested-virt",
+		false,
+		`Let all playground VMs run VMs of their own (exposes /dev/kvm in the guest)`,
+	)
+	flags.BoolVar(
 		&opts.withPortForwards,
 		"with-port-forwards",
 		false,
@@ -251,8 +262,8 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 		}
 	}
 
-	// Override backend and/or LSM for all machines if requested
-	if opts.backend != "" || opts.lsm != "" {
+	// Override backend, LSM, and/or nested virtualization for all machines if requested
+	if opts.backend != "" || opts.lsm != "" || opts.nestedVirt {
 		playground, err := cli.Client().GetPlayground(ctx, opts.playground, nil)
 		if err != nil {
 			return fmt.Errorf("couldn't get the playground: %w", err)
@@ -266,6 +277,9 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 			}
 			if opts.lsm != "" {
 				machines[i].Kernel = kernelWithLSM(machines[i].Kernel, opts.lsm)
+			}
+			if opts.nestedVirt {
+				machines[i].NestedVirt = true
 			}
 		}
 		req.Machines = machines

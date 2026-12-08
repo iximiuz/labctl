@@ -153,6 +153,7 @@ type PlaygroundMachine struct {
 	Name         string               `yaml:"name" json:"name"`
 	Users        []MachineUser        `yaml:"users,omitempty" json:"users,omitempty"`
 	Backend      MachineBackend       `yaml:"backend,omitempty" json:"backend,omitempty"`
+	NestedVirt   bool                 `yaml:"nestedVirt,omitempty" json:"nestedVirt,omitempty"` // lets the machine run VMs of its own
 	Kernel       *MachineKernel       `yaml:"kernel,omitempty" json:"kernel,omitempty"`
 	Drives       []MachineDrive       `yaml:"drives,omitempty" json:"drives,omitempty"`
 	Network      *MachineNetwork      `yaml:"network,omitempty" json:"network,omitempty"`
