@@ -29,18 +29,13 @@ func TestMachineBootLSM(t *testing.T) {
 		},
 		{
 			name:     "reboot with an lsm",
-			args:     []string{"reboot", playID, "node-01", "--lsm", "selinux-enforcing"},
-			wantBody: map[string]any{"action": "machine.reboot", "machine": "node-01", "lsm": "selinux-enforcing"},
+			args:     []string{"reboot", playID, "node-01", "--lsm", "yama,selinux"},
+			wantBody: map[string]any{"action": "machine.reboot", "machine": "node-01", "lsm": "yama,selinux"},
 		},
 		{
-			name:     "restart turning the lsm off",
+			name:     "restart with the default lsm list",
 			args:     []string{"restart", playID, "node-01", "--lsm", "none"},
 			wantBody: map[string]any{"action": "machine.restart", "machine": "node-01", "lsm": "none"},
-		},
-		{
-			name:    "unsupported lsm",
-			args:    []string{"restart", playID, "node-01", "--lsm", "smack"},
-			wantErr: `Unsupported --lsm value "smack"`,
 		},
 	}
 

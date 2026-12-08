@@ -223,7 +223,9 @@ playground:
     - name: node-01
       kernel:
         source: ubuntu-22.04
-        lsm: selinux-enforcing
+        lsm: landlock,yama,selinux
+        selinux: enforcing
+        lockdown: integrity
     - name: node-02
       kernel:
         lsm: apparmor
@@ -234,7 +236,7 @@ playground:
 		t.Fatalf("Failed to read manifest: %v", err)
 	}
 
-	for i, want := range []string{"selinux-enforcing", "apparmor"} {
+	for i, want := range []string{"landlock,yama,selinux", "apparmor"} {
 		if got := manifest.Playground.Machines[i].Kernel.LSM; got != want {
 			t.Errorf("Expected machine %d kernel lsm '%s', got '%s'", i, want, got)
 		}
@@ -246,8 +248,10 @@ playground:
 	if err != nil {
 		t.Fatalf("Failed to marshal manifest: %v", err)
 	}
-	if !strings.Contains(string(out), "lsm: selinux-enforcing") {
-		t.Errorf("Expected marshaled YAML to contain 'lsm: selinux-enforcing', got:\n%s", out)
+	for _, want := range []string{"lsm: landlock,yama,selinux", "selinux: enforcing", "lockdown: integrity"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("Expected marshaled YAML to contain '%s', got:\n%s", want, out)
+		}
 	}
 
 	body, err := json.Marshal(manifest.Playground.Machines)

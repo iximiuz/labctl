@@ -48,6 +48,8 @@ type startOptions struct {
 
 	backend    string
 	lsm        string
+	selinux    string
+	lockdown   string
 	nestedVirt bool
 
 	initConditions map[string]string
@@ -88,12 +90,8 @@ func newStartCommand(cli labcli.CLI) *cobra.Command {
 				return labcli.NewStatusError(1, "unsupported backend %q (supported: %v)", opts.backend, api.MachineBackends)
 			}
 
-			if opts.lsm != "" && opts.file != "" {
-				return labcli.NewStatusError(1, "can't use --lsm and --file flags at the same time")
-			}
-
-			if err := validateLSM(opts.lsm); err != nil {
-				return err
+			if (opts.lsm != "" || opts.selinux != "" || opts.lockdown != "") && opts.file != "" {
+				return labcli.NewStatusError(1, "can't use --lsm, --selinux, or --lockdown and --file flags at the same time")
 			}
 
 			if opts.nestedVirt && opts.file != "" {
@@ -210,7 +208,19 @@ func newStartCommand(cli labcli.CLI) *cobra.Command {
 		"",
 		fmt.Sprintf(`Use the specified backend for all playground VMs (supported: %v)`, api.MachineBackends),
 	)
-	addLSMFlag(cmd, &opts.lsm, "Linux Security Module to boot all playground VMs with")
+	addLSMFlag(cmd, &opts.lsm, "Linux Security Modules to boot all playground VMs with")
+	flags.StringVar(
+		&opts.selinux,
+		"selinux",
+		"",
+		`SELinux mode of all playground VMs that boot with selinux in the lsm list (permissive or enforcing)`,
+	)
+	flags.StringVar(
+		&opts.lockdown,
+		"lockdown",
+		"",
+		`Kernel lockdown mode to boot all playground VMs with (integrity or confidentiality)`,
+	)
 	flags.BoolVar(
 		&opts.nestedVirt,
 		"nested-virt",
@@ -262,8 +272,8 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 		}
 	}
 
-	// Override backend, LSM, and/or nested virtualization for all machines if requested
-	if opts.backend != "" || opts.lsm != "" || opts.nestedVirt {
+	// Override backend, LSM (and its modes), and/or nested virtualization for all machines if requested
+	if opts.backend != "" || opts.lsm != "" || opts.selinux != "" || opts.lockdown != "" || opts.nestedVirt {
 		playground, err := cli.Client().GetPlayground(ctx, opts.playground, nil)
 		if err != nil {
 			return fmt.Errorf("couldn't get the playground: %w", err)
@@ -275,9 +285,7 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 			if opts.backend != "" {
 				machines[i].Backend = api.MachineBackend(opts.backend)
 			}
-			if opts.lsm != "" {
-				machines[i].Kernel = kernelWithLSM(machines[i].Kernel, opts.lsm)
-			}
+			machines[i].Kernel = kernelWithLSM(machines[i].Kernel, opts.lsm, opts.selinux, opts.lockdown)
 			if opts.nestedVirt {
 				machines[i].NestedVirt = true
 			}
@@ -409,16 +417,24 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 	return nil
 }
 
-// kernelWithLSM returns a copy of the kernel with the --lsm value applied ("none" turns the LSM off).
-func kernelWithLSM(kernel *api.MachineKernel, lsm string) *api.MachineKernel {
+// kernelWithLSM returns a copy of the kernel with the --lsm ("none" stands for
+// the default list), --selinux, and --lockdown values applied; empty values change nothing.
+func kernelWithLSM(kernel *api.MachineKernel, lsm, selinux, lockdown string) *api.MachineKernel {
 	updated := api.MachineKernel{}
 	if kernel != nil {
 		updated = *kernel
 	}
 
-	updated.LSM = lsm
 	if lsm == "none" {
 		updated.LSM = ""
+	} else if lsm != "" {
+		updated.LSM = lsm
+	}
+	if selinux != "" {
+		updated.SELinux = selinux
+	}
+	if lockdown != "" {
+		updated.Lockdown = lockdown
 	}
 
 	// The API takes no empty kernel - none at all stands for the defaults.

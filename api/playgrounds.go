@@ -94,7 +94,9 @@ type MachineDrive struct {
 type MachineKernel struct {
 	Source   string          `yaml:"source,omitempty" json:"source,omitempty"`
 	Snapshot *RemoteSnapshot `yaml:"snapshot,omitempty" json:"snapshot,omitempty"`
-	LSM      string          `yaml:"lsm,omitempty" json:"lsm,omitempty"` // apparmor | selinux-permissive | selinux-enforcing
+	LSM      string          `yaml:"lsm,omitempty" json:"lsm,omitempty"`           // the kernel's lsm= list, e.g. landlock,lockdown,yama,integrity,apparmor
+	SELinux  string          `yaml:"selinux,omitempty" json:"selinux,omitempty"`   // permissive | enforcing (with selinux in the lsm list)
+	Lockdown string          `yaml:"lockdown,omitempty" json:"lockdown,omitempty"` // integrity | confidentiality (the kernel's lockdown= arg)
 }
 
 type MachineNetworkInterface struct {

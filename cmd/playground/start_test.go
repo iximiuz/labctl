@@ -13,7 +13,7 @@ import (
 // The API rejects an empty kernel, so a kernel left with nothing to say must go.
 func TestKernelWithLSMNoneLeavesNoEmptyKernel(t *testing.T) {
 	for _, kernel := range []*api.MachineKernel{nil, {LSM: "apparmor"}} {
-		if got := kernelWithLSM(kernel, "none"); got != nil {
+		if got := kernelWithLSM(kernel, "none", "", ""); got != nil {
 			t.Errorf("Expected no kernel for %+v, got %+v", kernel, *got)
 		}
 	}
@@ -21,23 +21,32 @@ func TestKernelWithLSMNoneLeavesNoEmptyKernel(t *testing.T) {
 
 func TestKernelWithLSM(t *testing.T) {
 	tests := []struct {
-		name   string
-		kernel *api.MachineKernel
-		lsm    string
-		want   api.MachineKernel
+		name     string
+		kernel   *api.MachineKernel
+		lsm      string
+		selinux  string
+		lockdown string
+		want     api.MachineKernel
 	}{
-		{name: "no kernel", lsm: "apparmor", want: api.MachineKernel{LSM: "apparmor"}},
+		{name: "no kernel", lsm: "yama,apparmor", want: api.MachineKernel{LSM: "yama,apparmor"}},
 		{
-			name:   "keeps the kernel source",
-			kernel: &api.MachineKernel{Source: "6.12"},
-			lsm:    "selinux-enforcing",
-			want:   api.MachineKernel{Source: "6.12", LSM: "selinux-enforcing"},
+			name:    "keeps the kernel source",
+			kernel:  &api.MachineKernel{Source: "6.12"},
+			lsm:     "yama,selinux",
+			selinux: "enforcing",
+			want:    api.MachineKernel{Source: "6.12", LSM: "yama,selinux", SELinux: "enforcing"},
 		},
 		{
-			name:   "none turns the lsm off",
+			name:   "none stands for the default list",
 			kernel: &api.MachineKernel{Source: "6.12", LSM: "apparmor"},
 			lsm:    "none",
 			want:   api.MachineKernel{Source: "6.12"},
+		},
+		{
+			name:     "a mode alone keeps the lsm list",
+			kernel:   &api.MachineKernel{LSM: "yama,apparmor"},
+			lockdown: "integrity",
+			want:     api.MachineKernel{LSM: "yama,apparmor", Lockdown: "integrity"},
 		},
 	}
 
@@ -48,7 +57,7 @@ func TestKernelWithLSM(t *testing.T) {
 				original = *tt.kernel
 			}
 
-			got := kernelWithLSM(tt.kernel, tt.lsm)
+			got := kernelWithLSM(tt.kernel, tt.lsm, tt.selinux, tt.lockdown)
 			if !reflect.DeepEqual(*got, tt.want) {
 				t.Errorf("Expected %+v, got %+v", tt.want, *got)
 			}
@@ -65,8 +74,8 @@ func TestStartLSMFlagValidation(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{name: "unsupported lsm", args: []string{"docker", "--lsm", "smack"}, wantErr: `Unsupported --lsm value "smack"`},
-		{name: "lsm with a manifest", args: []string{"docker", "--lsm", "apparmor", "-f", "manifest.yaml"}, wantErr: "--lsm and --file"},
+		{name: "lsm with a manifest", args: []string{"docker", "--lsm", "apparmor", "-f", "manifest.yaml"}, wantErr: "and --file"},
+		{name: "lockdown with a manifest", args: []string{"docker", "--lockdown", "integrity", "-f", "manifest.yaml"}, wantErr: "and --file"},
 	}
 
 	for _, tt := range tests {

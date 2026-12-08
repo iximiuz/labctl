@@ -3,8 +3,6 @@ package playground
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -45,9 +43,6 @@ func newMachineRebootCommand(cli labcli.CLI) *cobra.Command {
 				return completion.PlayMachineNames(cli)(cmd, args, toComplete)
 			}
 			return nil, cobra.ShellCompDirectiveNoFileComp
-		},
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			return validateLSM(lsm)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return labcli.WrapStatusError(runRebootMachine(cmd.Context(), cli, args[0], args[1], lsm))
@@ -116,9 +111,6 @@ func newMachineRestartCommand(cli labcli.CLI) *cobra.Command {
 				return completion.PlayMachineNames(cli)(cmd, args, toComplete)
 			}
 			return nil, cobra.ShellCompDirectiveNoFileComp
-		},
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			return validateLSM(lsm)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return labcli.WrapStatusError(runRestartMachine(cmd.Context(), cli, args[0], args[1], lsm))
@@ -258,22 +250,11 @@ func runMachineJournal(ctx context.Context, cli labcli.CLI, playID, machine stri
 	return nil
 }
 
-// lsmValues are the accepted --lsm values ("none" turns the LSM off).
-var lsmValues = []string{"none", "apparmor", "selinux-permissive", "selinux-enforcing"}
-
 func addLSMFlag(cmd *cobra.Command, lsm *string, usage string) {
 	cmd.Flags().StringVar(
 		lsm,
 		"lsm",
 		"",
-		usage+" (one of: "+strings.Join(lsmValues, ", ")+"; default: unchanged)",
+		usage+` (the kernel's lsm= list, e.g. "landlock,lockdown,yama,integrity,apparmor"; "none" for the default list; default: unchanged)`,
 	)
-	_ = cmd.RegisterFlagCompletionFunc("lsm", cobra.FixedCompletions(lsmValues, cobra.ShellCompDirectiveNoFileComp))
-}
-
-func validateLSM(lsm string) error {
-	if lsm != "" && !slices.Contains(lsmValues, lsm) {
-		return labcli.NewStatusError(1, "unsupported --lsm value %q (supported: %s)", lsm, strings.Join(lsmValues, ", "))
-	}
-	return nil
 }
