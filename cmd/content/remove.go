@@ -22,7 +22,7 @@ func newRemoveCommand(cli labcli.CLI) *cobra.Command {
 	var opts removeOptions
 
 	cmd := &cobra.Command{
-		Use:               "remove [flags] <challenge|tutorial|skill-path|course|training|blog-post|shell-gym> <name>",
+		Use:               "remove [flags] <challenge|tutorial|skill-path|course|training|roadmap|blog-post|shell-gym> <name>",
 		Aliases:           []string{"rm"},
 		Short:             "Remove a piece of content you authored.",
 		Args:              cobra.ExactArgs(2),

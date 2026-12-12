@@ -6,12 +6,12 @@ argument-hint: "[create | list | pull | push] <kind> <name>"
 
 Manage iximiuz Labs content with `labctl`. If arguments were given, do what they ask: $ARGUMENTS
 
-The content kinds are `challenge`, `tutorial`, `course`, `skill-path`, and `shell-gym`.
+The content kinds are `challenge`, `tutorial`, `course`, `skill-path`, `roadmap`, and `shell-gym`.
 Run all commands below from the project root.
 
 ## Find the local folder
 
-Every piece of content lives in a folder named after the **pluralized kind** - `challenges/`, `tutorials/`, `courses/`, `skill-paths/`, or `shell-gyms/` - with `index.md` as its main file.
+Every piece of content lives in a folder named after the **pluralized kind** - `challenges/`, `tutorials/`, `courses/`, `skill-paths/`, `roadmaps/`, or `shell-gyms/` - with `index.md` as its main file.
 Remote names sometimes carry a random hex suffix (e.g., `docker-101-container-exec-6e812f1f`), while the local folder omits it (`challenges/docker-101-container-exec/`), or the other way around.
 To find the local folder for `<kind> <name>`, look for these files in order and take the first match:
 

@@ -20,7 +20,7 @@ func newListCommand(cli labcli.CLI) *cobra.Command {
 	var opts listOptions
 
 	cmd := &cobra.Command{
-		Use:     "list [--kind challenge|tutorial|skill-path|course|training|blog-post|shell-gym]",
+		Use:     "list [--kind challenge|tutorial|skill-path|course|training|roadmap|blog-post|shell-gym]",
 		Aliases: []string{"ls"},
 		Short:   "List authored content, possibly filtered by kind.",
 		Args:    cobra.NoArgs,

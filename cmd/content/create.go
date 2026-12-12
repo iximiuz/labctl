@@ -32,7 +32,7 @@ func newCreateCommand(cli labcli.CLI) *cobra.Command {
 	var opts createOptions
 
 	cmd := &cobra.Command{
-		Use:               "create [flags] <challenge|tutorial|skill-path|course|training|blog-post|shell-gym> <name>",
+		Use:               "create [flags] <challenge|tutorial|skill-path|course|training|roadmap|blog-post|shell-gym> <name>",
 		Short:             "Create a new piece of content (visible only to the author)",
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completion.ContentCreateArgs,
