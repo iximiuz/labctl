@@ -83,6 +83,16 @@ modules:
         view: extended
         challenges:
           - start-container-with-podman
+
+# The credits (optional, 1 to 12 authors): the authors of the content the roadmap builds on.
+# They are shown below the roadmap, apart from its modules - a card per author: the photo and
+# the name (a link to the author's page), the role, the count of the author's content in the
+# roadmap (calculated - do not write it in the note), the note, and the author's social links.
+credits:
+  - jane-doe              # the author's name, as in the author's page URL (/a/jane-doe)
+  - name: john-roe
+    role: Curator         # optional badge (up to 24 characters)
+    note: Workloads, volumes, and every practice drill.  # optional (up to 200 characters)
 ---
 ```
 
@@ -92,5 +102,6 @@ Guidelines:
 - The roadmap's progress counts challenges only, so every block should have some. Aim at 3-10 challenges per block; split larger blocks by topic.
 - The order of modules, blocks, and challenges is the order on the canvas (top to bottom) - go from simple to advanced.
 - Keep the `essential` lane a complete path on its own; use `extended` and `complete` for depth, never for something the following modules depend on.
+- To credit the authors of the content a roadmap builds on, list them in the top-level `credits` (the curator included, with `role: Curator`) - do not make them the roadmap's co-authors, and do not add modules or blocks for them. Use the authors' names from their page URLs (`/a/<name>`), not the display names, and keep a `note` to the topics the author covered - the content counts are added automatically.
 - Node labels wrap at about 27 characters and are cut after three lines - give a challenge with a long title a shorter `title` in the roadmap.
 - The canvas is always generated: the top-level `canvas:` attribute (a hand-drawn SVG) works only for the official iximiuz Labs roadmaps and is ignored otherwise.
