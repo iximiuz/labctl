@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/iximiuz/labctl/content"
@@ -181,6 +183,21 @@ func (c *Client) ListAuthoredCourses(ctx context.Context) ([]Course, error) {
 func (c *Client) DeleteCourse(ctx context.Context, name string) error {
 	resp, err := c.Delete(ctx, "/courses/"+name, nil, nil)
 	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+// EnrollCourse creates the user's learning record for the course.
+// A lesson can be started only after that. Enrolling twice is not an error.
+func (c *Client) EnrollCourse(ctx context.Context, name string) error {
+	resp, err := c.Post(ctx, "/courses/"+pathSegment(name)+"/learning", nil, nil, nil)
+	if err != nil {
+		var statusErr *StatusError
+		if errors.As(err, &statusErr) && statusErr.Code == http.StatusConflict {
+			return nil // already enrolled
+		}
 		return err
 	}
 	resp.Body.Close()

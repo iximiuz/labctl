@@ -187,6 +187,16 @@ func runStartCourseLesson(ctx context.Context, cli labcli.CLI, opts *startOption
 		return fmt.Errorf("lesson %q has no playground", lessonName)
 	}
 
+	// A lesson can be started only in a course the user is enrolled in.
+	// The web UI enrolls on the first lesson start, too.
+	if course.Learning == nil {
+		cli.PrintAux("Enrolling in course %s...\n", opts.course)
+
+		if err := cli.Client().EnrollCourse(ctx, opts.course); err != nil {
+			return fmt.Errorf("couldn't enroll in the course: %w", err)
+		}
+	}
+
 	cli.PrintAux("Starting lesson %s (module %s)...\n", lessonName, moduleName)
 
 	course, err = cli.Client().StartCourseLesson(ctx, opts.course, moduleName, lessonName, api.StartCourseLessonOptions{

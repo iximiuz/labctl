@@ -36,6 +36,37 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("request failed with status %d: %s", e.Code, e.Body)
 }
 
+// notFoundError keeps the server's explanation of a 404 response
+// (e.g. "Course isn't started. Please start it first.") while still
+// matching ErrNotFound with errors.Is.
+func notFoundError(body []byte) error {
+	if msg := errorMessageFromBody(body); msg != "" {
+		return fmt.Errorf("%w: %s", ErrNotFound, msg)
+	}
+	return ErrNotFound
+}
+
+// errorMessageFromBody extracts the human-readable message from an API error
+// response. It returns an empty string for a body of any other shape
+// (e.g. an HTML page of a proxy).
+func errorMessageFromBody(body []byte) string {
+	var payload struct {
+		Error         string `json:"error"`
+		StatusMessage string `json:"statusMessage"`
+		Message       string `json:"message"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return ""
+	}
+
+	for _, msg := range []string{payload.Error, payload.StatusMessage, payload.Message} {
+		if msg = strings.TrimSpace(msg); msg != "" {
+			return msg
+		}
+	}
+	return ""
+}
+
 func isAuthenticationRequiredResponse(resp *http.Response) bool {
 	return resp.StatusCode == http.StatusUnauthorized
 }
@@ -427,7 +458,7 @@ func (c *Client) doRequest(req *http.Request) (*http.Response, error) {
 				return nil, backoff.Permanent(ErrAuthenticationRequired)
 
 			case http.StatusNotFound:
-				return nil, backoff.Permanent(ErrNotFound)
+				return nil, backoff.Permanent(notFoundError(body))
 
 			case http.StatusGatewayTimeout:
 				return nil, ErrGatewayTimeout
