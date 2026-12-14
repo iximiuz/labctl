@@ -36,6 +36,11 @@ func UntilSuccess(ctx context.Context, do func() error, maxAttempts int, delay t
 			return unrec.error
 		}
 
+		// No point waiting after the last attempt.
+		if i == maxAttempts-1 {
+			break
+		}
+
 		select {
 		case <-ctx.Done():
 			return err
