@@ -90,7 +90,7 @@ func ParseLocal(s string) (ForwardingSpec, error) {
 		cfg.RemotePort = parts[0]
 		cfg.LocalHost = "127.0.0.1"
 	case 2: // REMOTE_HOST:REMOTE_PORT or LOCAL_PORT:REMOTE_PORT
-		if _, err := fmt.Sscanf(parts[0], "%d", new(int)); err == nil {
+		if _, err := strconv.Atoi(parts[0]); err == nil {
 			// It's a port number
 			cfg.LocalPort = parts[0]
 			cfg.RemotePort = parts[1]
@@ -103,7 +103,7 @@ func ParseLocal(s string) (ForwardingSpec, error) {
 			cfg.LocalHost = "127.0.0.1"
 		}
 	case 3: // LOCAL_PORT:REMOTE_HOST:REMOTE_PORT or LOCAL_HOST:LOCAL_PORT:REMOTE_PORT
-		if _, err := fmt.Sscanf(parts[1], "%d", new(int)); err == nil {
+		if _, err := strconv.Atoi(parts[1]); err == nil {
 			// Second part is a port, so it's LOCAL_HOST:LOCAL_PORT:REMOTE_PORT
 			cfg.LocalHost = parts[0]
 			cfg.LocalPort = parts[1]
