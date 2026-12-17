@@ -129,23 +129,12 @@ func RunSSHProxy(ctx context.Context, cli labcli.CLI, opts *Options) error {
 	}
 
 	var (
-		localPort  = portStr(opts.Address)
-		localHost  = hostStr(opts.Address)
-		remotePort = "22"
+		localPort = portStr(opts.Address)
+		localHost = hostStr(opts.Address)
 	)
 
-	pf, err := portforward.ForwardingSpec{
-		Kind:       "local",
-		LocalHost:  localHost,
-		LocalPort:  localPort,
-		RemotePort: remotePort,
-	}.ToPortForward(opts.Machine)
-	if err != nil {
-		return fmt.Errorf("couldn't convert port forwarding spec to API port forward model: %w", err)
-	}
-	if err := cli.Client().AddPortForward(ctx, p.ID, *pf); err != nil {
-		cli.PrintErr("Warning: couldn't save port forward: %v\n", err)
-	}
+	// (The proxy is not a port forward of the playground to save and restore later: it lives as
+	// long as its command does - a file copy, an IDE session, a kubeconfig download.)
 
 	// The proxy is a relay to the machine's own SSH server - so it works for
 	// bare machines too (with a key that their user has authorized there).
