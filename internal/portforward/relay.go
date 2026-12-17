@@ -104,13 +104,22 @@ func DialSSH(
 	if err != nil {
 		return nil, fmt.Errorf("couldn't reach the machine: %w", err)
 	}
+	opts := TunnelOptions{Machine: machine}
 
 	// A connection is accepted before the machine's sshd is known to listen
 	// (always the case for a bare machine: nobody knows if its OS is up), so
 	// the first SSH handshakes may be dropped. Retry the dial and the handshake
 	// together, with a fresh connection per attempt, bailing out early on
 	// permanent errors (e.g. authentication failures).
-	var sess *ssh.Session
+	//
+	// An attempt at a port that nothing answers on takes a while to fail (the
+	// play's server keeps trying it for some time), so the wait is told about,
+	// and is bounded by time, too - not only by the number of attempts.
+	var (
+		sess     *ssh.Session
+		t0       = time.Now()
+		reported time.Time
+	)
 	err = retry.UntilSuccess(ctx, func() error {
 		conn, err := relay.Dial(ctx)
 		if err != nil {
@@ -122,7 +131,24 @@ func DialSSH(
 			conn.Close()
 			err = fmt.Errorf("couldn't create SSH session: %w", err)
 			if isTransientSSHError(err) {
-				return err
+				if time.Since(t0) < sshAnswerTimeout {
+					if out != nil && time.Since(t0) >= progressAfter && time.Since(reported) >= progressEvery {
+						out.PrintAux("Waiting for the SSH server of %s to answer... (%s)\n",
+							opts.machineLabel(), time.Since(t0).Round(time.Second))
+						reported = time.Now()
+					}
+					return err
+				}
+
+				err = fmt.Errorf("%w\n\nThe SSH server of %s doesn't answer", err, opts.machineLabel())
+				if isBare(play, machine) {
+					err = fmt.Errorf(
+						"%w. A Bare VM runs only what you have set up in it: check that its SSH server is running "+
+							"and listens on port 22 of the VM's own address (the VM's console is there for that: labctl console %s)",
+						err, play.ID,
+					)
+				}
+				return retry.Unrecoverable(err)
 			}
 			if isBare(play, machine) {
 				err = fmt.Errorf(
@@ -246,7 +272,12 @@ func (r *Relay) StartForwarding(ctx context.Context, localAddr string) (<-chan e
 	return forward(ctx, listener, func() (net.Conn, error) { return r.Dial(ctx) }), nil
 }
 
-const sshPort = 22
+const (
+	sshPort = 22
+
+	// How long the SSH server of a machine has to answer (see DialSSH).
+	sshAnswerTimeout = time.Minute
+)
 
 var relayDialer = &websocket.Dialer{
 	Proxy:            http.ProxyFromEnvironment,
