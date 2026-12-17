@@ -84,6 +84,9 @@ type Play struct {
 
 	Playground Playground `json:"playground" yaml:"playground"`
 
+	// The Bare VM the play is a standalone run of, if it's one.
+	BareVM string `json:"bareVM,omitempty" yaml:"bareVM,omitempty"`
+
 	TutorialName string `json:"tutorialName,omitempty" yaml:"tutorialName"`
 
 	Tutorial *struct {
@@ -383,6 +386,7 @@ func LooksLikePlayID(v string) bool {
 
 type Machine struct {
 	Name       string           `json:"name"`
+	Kind       string           `json:"kind,omitempty"` // "bare" for a machine with nothing of the platform inside (no agent)
 	Users      []MachineUser    `json:"users"`
 	NestedVirt bool             `json:"nestedVirt,omitempty"`
 	Kernel     *MachineKernel   `json:"kernel,omitempty"`
@@ -414,7 +418,8 @@ func (p *Play) ResolveUser(machine, user string) (string, error) {
 		}
 		return "root", nil
 	}
-	if !m.HasUser(user) {
+	// (The users of a bare machine are whatever its OS has.)
+	if m.Kind != "bare" && !m.HasUser(user) {
 		return "", fmt.Errorf("user %q not found in the machine %q", user, machine)
 	}
 	return user, nil
@@ -445,6 +450,7 @@ func (m *Machine) HasUser(name string) bool {
 
 type CreatePlayRequest struct {
 	Playground              string              `json:"playground"`
+	BareVM                  string              `json:"bareVM,omitempty"` // a run of the bare VM instead (on its own, or in the playground it came in)
 	Tabs                    []PlaygroundTab     `json:"tabs,omitempty"`
 	Networks                []PlaygroundNetwork `json:"networks,omitempty"`
 	Machines                []PlaygroundMachine `json:"machines,omitempty"`
@@ -524,8 +530,20 @@ func (c *Client) SetPlayTitle(ctx context.Context, id string, title string) (*Pl
 	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
 }
 
-func (c *Client) StopPlay(ctx context.Context, id string) (*Play, error) {
-	body, err := toJSONBody(map[string]any{"action": "stop"})
+// StopOptions is what a stop of a playground or of one of its machines may
+// come with.
+type StopOptions struct {
+	// How long the guests have to shut down on their own after they are asked
+	// to (the power button) before their machines are stopped as they are -
+	// in whole seconds. When not set, it's up to the kind of the machine.
+	GracePeriod *time.Duration
+}
+
+func (c *Client) StopPlay(ctx context.Context, id string, opts StopOptions) (*Play, error) {
+	req := map[string]any{"action": "stop"}
+	setGracePeriod(req, opts.GracePeriod)
+
+	body, err := toJSONBody(req)
 	if err != nil {
 		return nil, err
 	}
@@ -577,12 +595,61 @@ func (c *Client) SetPlayMaxPlayTime(ctx context.Context, id string, maxPlayTimeM
 	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
 }
 
-// RebootPlayMachine reboots the machine. A non-empty lsm changes the Linux
-// Security Module its kernel boots with ("none" turns it off).
-func (c *Client) RebootPlayMachine(ctx context.Context, id, machine, lsm string) (*Play, error) {
-	req := map[string]any{"action": "machine.reboot", "machine": machine}
-	if lsm != "" {
-		req["lsm"] = lsm
+// BootMachineOptions is what a reboot (or a restart) of a machine may come with.
+type BootMachineOptions struct {
+	// When not empty, the boot image (one attached to a bare machine) the
+	// machine boots off this once, instead of its system disk.
+	BootImage string
+
+	// When not empty, changes the Linux Security Module the machine's kernel
+	// boots with ("none" turns it off).
+	LSM string
+
+	// See StopOptions (a reboot only).
+	GracePeriod *time.Duration
+}
+
+func (c *Client) RebootPlayMachine(ctx context.Context, id, machine string, opts BootMachineOptions) (*Play, error) {
+	return c.bootPlayMachine(ctx, id, "machine.reboot", machine, opts)
+}
+
+// ResetPlayMachine restarts a bare machine at once, the way a reset button
+// does: its OS isn't asked to shut down (a hung one wouldn't).
+func (c *Client) ResetPlayMachine(ctx context.Context, id, machine string) (*Play, error) {
+	body, err := toJSONBody(map[string]any{"action": "machine.reset", "machine": machine})
+	if err != nil {
+		return nil, err
+	}
+
+	var p Play
+	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
+}
+
+func (c *Client) StopPlayMachine(ctx context.Context, id, machine string, opts StopOptions) (*Play, error) {
+	req := map[string]any{"action": "machine.stop", "machine": machine}
+	setGracePeriod(req, opts.GracePeriod)
+
+	body, err := toJSONBody(req)
+	if err != nil {
+		return nil, err
+	}
+
+	var p Play
+	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
+}
+
+// RestartPlayMachine starts the stopped machine again.
+func (c *Client) RestartPlayMachine(ctx context.Context, id, machine string, opts BootMachineOptions) (*Play, error) {
+	return c.bootPlayMachine(ctx, id, "machine.restart", machine, opts)
+}
+
+// StartPlayMachineInstaller starts the installer of a bare machine off the boot
+// menu on its console - rebooting the machine to get to the menu first, if asked to,
+// and with the extra kernel arguments (if any) on the installer's kernel command line.
+func (c *Client) StartPlayMachineInstaller(ctx context.Context, id, machine string, reboot bool, kernelArgs string) (*Play, error) {
+	req := map[string]any{"action": "machine.installer.start", "machine": machine, "reboot": reboot}
+	if kernelArgs != "" {
+		req["kernelArgs"] = kernelArgs
 	}
 
 	body, err := toJSONBody(req)
@@ -594,25 +661,19 @@ func (c *Client) RebootPlayMachine(ctx context.Context, id, machine, lsm string)
 	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
 }
 
-func (c *Client) StopPlayMachine(ctx context.Context, id, machine string) (*Play, error) {
-	body, err := toJSONBody(map[string]any{"action": "machine.stop", "machine": machine})
-	if err != nil {
-		return nil, err
+// GetPlayMachineSSHKey returns the public SSH key the web terminals of a bare
+// machine log in with - to be authorized in the machine.
+func (c *Client) GetPlayMachineSSHKey(ctx context.Context, id, machine string) (string, error) {
+	var resp struct {
+		PublicKey string `json:"publicKey"`
 	}
-
-	var p Play
-	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
+	return resp.PublicKey, c.GetInto(ctx, "/plays/"+id+"/machines/"+pathSegment(machine)+"/ssh-key", nil, nil, &resp)
 }
 
-// RestartPlayMachine starts the stopped machine again. A non-empty lsm changes
-// the Linux Security Module its kernel boots with ("none" turns it off).
-func (c *Client) RestartPlayMachine(ctx context.Context, id, machine, lsm string) (*Play, error) {
-	req := map[string]any{"action": "machine.restart", "machine": machine}
-	if lsm != "" {
-		req["lsm"] = lsm
-	}
-
-	body, err := toJSONBody(req)
+// RotatePlayMachineSSHKey gives a bare machine a new SSH key: its terminals log
+// in with it at once, and the old one stays valid until it's taken out of the machine.
+func (c *Client) RotatePlayMachineSSHKey(ctx context.Context, id, machine string) (*Play, error) {
+	body, err := toJSONBody(map[string]any{"action": "machine.ssh-key.rotate", "machine": machine})
 	if err != nil {
 		return nil, err
 	}
@@ -724,4 +785,60 @@ func (c *Client) StartTunnel(ctx context.Context, id string, req StartTunnelRequ
 	}
 
 	return &resp, nil
+}
+
+type StartRelayRequest struct {
+	Machine   string `json:"machine"`
+	Port      int    `json:"port"`
+	SSHUser   string `json:"sshUser,omitempty"`
+	SSHPubKey string `json:"sshPubKey,omitempty"`
+}
+
+type StartRelayResponse struct {
+	URL   string `json:"url"`
+	Token string `json:"token"`
+}
+
+// StartRelay asks the server for a relay to the machine's port: every WebSocket
+// connection to its URL (made with its token) is a connection to the port. The
+// SSH key, if any, gets authorized in the machine first (not in a bare one).
+// Like StartTunnel, it does not retry.
+func (c *Client) StartRelay(ctx context.Context, id string, req StartRelayRequest) (*StartRelayResponse, error) {
+	body, err := toJSONBody(req)
+	if err != nil {
+		return nil, err
+	}
+
+	var resp StartRelayResponse
+	if err := c.PostInto(ctx, "/plays/"+id+"/relays", nil, nil, body, &resp); err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
+}
+
+// bootPlayMachine reboots the machine, or starts the stopped one again (action).
+func (c *Client) bootPlayMachine(ctx context.Context, id, action, machine string, opts BootMachineOptions) (*Play, error) {
+	req := map[string]any{"action": action, "machine": machine}
+	if opts.BootImage != "" {
+		req["bootImage"] = opts.BootImage
+	}
+	if opts.LSM != "" {
+		req["lsm"] = opts.LSM
+	}
+	setGracePeriod(req, opts.GracePeriod)
+
+	body, err := toJSONBody(req)
+	if err != nil {
+		return nil, err
+	}
+
+	var p Play
+	return &p, c.PostInto(ctx, "/plays/"+id+"/actions", nil, nil, body, &p)
+}
+
+func setGracePeriod(req map[string]any, grace *time.Duration) {
+	if grace != nil {
+		req["gracePeriod"] = int(grace.Seconds())
+	}
 }

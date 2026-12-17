@@ -8,6 +8,7 @@ import (
 	"github.com/briandowns/spinner"
 	"github.com/spf13/cobra"
 
+	"github.com/iximiuz/labctl/api"
 	"github.com/iximiuz/labctl/internal/completion"
 	"github.com/iximiuz/labctl/internal/labcli"
 )
@@ -16,6 +17,8 @@ const stopCommandTimeout = 5 * time.Minute
 
 type stopOptions struct {
 	playID string
+
+	grace time.Duration // See gracePeriod
 
 	quiet bool
 }
@@ -33,11 +36,13 @@ func newStopCommand(cli labcli.CLI) *cobra.Command {
 
 			opts.playID = args[0]
 
-			return labcli.WrapStatusError(runStopPlayground(cmd.Context(), cli, &opts))
+			return labcli.WrapStatusError(runStopPlayground(cmd.Context(), cli, &opts, gracePeriod(cmd, &opts.grace)))
 		},
 	}
 
 	flags := cmd.Flags()
+
+	addGracePeriodFlag(cmd, &opts.grace)
 
 	flags.BoolVarP(
 		&opts.quiet,
@@ -50,10 +55,10 @@ func newStopCommand(cli labcli.CLI) *cobra.Command {
 	return cmd
 }
 
-func runStopPlayground(ctx context.Context, cli labcli.CLI, opts *stopOptions) error {
+func runStopPlayground(ctx context.Context, cli labcli.CLI, opts *stopOptions, grace *time.Duration) error {
 	cli.PrintAux("Stopping playground %s...\n", opts.playID)
 
-	if _, err := cli.Client().StopPlay(ctx, opts.playID); err != nil {
+	if _, err := cli.Client().StopPlay(ctx, opts.playID, api.StopOptions{GracePeriod: grace}); err != nil {
 		return fmt.Errorf("couldn't stop the playground: %w", err)
 	}
 
@@ -62,7 +67,8 @@ func runStopPlayground(ctx context.Context, cli labcli.CLI, opts *stopOptions) e
 	s.Prefix = "Waiting for playground to stop... "
 	s.Start()
 
-	ctx, cancel := context.WithTimeout(ctx, stopCommandTimeout)
+	// (The wait for the guests comes on top.)
+	ctx, cancel := context.WithTimeout(ctx, stopCommandTimeout+opts.grace)
 	defer cancel()
 
 	for ctx.Err() == nil {

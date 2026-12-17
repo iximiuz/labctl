@@ -91,14 +91,11 @@ func runKubeProxy(ctx context.Context, cli labcli.CLI, opts *options) error {
 	}
 
 	machine := opts.controlPlane
-	if machine == "" {
-		if p.GetMachine(defaultControlPlaneMachine) != nil {
-			machine = defaultControlPlaneMachine
-		} else {
-			machine = p.Machines[0].Name
-		}
-	} else if p.GetMachine(machine) == nil {
-		return labcli.NewStatusError(1, "machine %q not found in the playground", machine)
+	if machine == "" && p.GetMachine(defaultControlPlaneMachine) != nil {
+		machine = defaultControlPlaneMachine
+	}
+	if machine, err = portforward.TunnelMachine(p, machine); err != nil {
+		return err
 	}
 
 	user, err := p.ResolveUser(machine, "")

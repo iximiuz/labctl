@@ -263,6 +263,50 @@ playground:
 	}
 }
 
+func TestReadManifestFile_BareMachines(t *testing.T) {
+	content := `kind: playground
+name: bare-playground
+playground:
+  machines:
+    - name: vm-01
+      kind: bare
+      backend: cloud-hypervisor
+      drives:
+        - mount: /
+          size: 20GiB
+        - source: debian-13
+    - name: vm-02
+      bareVM: 0123456789abcdef01234567
+`
+
+	manifest, err := readManifestFile(createTempManifest(t, content))
+	if err != nil {
+		t.Fatalf("Failed to read manifest: %v", err)
+	}
+
+	// Lost on the way, the machines would come back as regular ones - from
+	// `labctl playground manifest` (YAML) and the create/update/start requests (JSON).
+	out, err := yaml.Marshal(manifest)
+	if err != nil {
+		t.Fatalf("Failed to marshal manifest: %v", err)
+	}
+	for _, want := range []string{"kind: bare", "bareVM: 0123456789abcdef01234567"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("Expected marshaled YAML to contain '%s', got:\n%s", want, out)
+		}
+	}
+
+	body, err := json.Marshal(manifest.Playground.Machines)
+	if err != nil {
+		t.Fatalf("Failed to marshal machines: %v", err)
+	}
+	for _, want := range []string{`"kind":"bare"`, `"bareVM":"0123456789abcdef01234567"`} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("Expected marshaled JSON to contain '%s', got: %s", want, body)
+		}
+	}
+}
+
 func TestReadManifestFile_StartupFiles(t *testing.T) {
 	// Top-level startupFiles entry (new form, using source + machines) plus a
 	// legacy per-machine entry - both must parse.

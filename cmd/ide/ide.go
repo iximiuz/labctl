@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path"
@@ -89,6 +90,7 @@ type options struct {
 	workDir string
 	repos   []string
 
+	identityFile string
 	forwardAgent bool
 }
 
@@ -140,6 +142,14 @@ labctl ide code $PLAY_ID --workdir projects --repo https://github.com/foo/bar
 		"user",
 		"",
 		`Login user (default: the machine's default login user)`,
+	)
+	flags.StringVarP(
+		&opts.identityFile,
+		"identity-file",
+		"i",
+		"",
+		`SSH private key to connect with (default: the labctl's own key). Its public key (the .pub file next to it) `+
+			`gets authorized in the machine automatically - except for Bare VMs, where it's on you`,
 	)
 	flags.StringVarP(
 		&opts.workDir,
@@ -206,42 +216,42 @@ func runIDE(ctx context.Context, cli labcli.CLI, opts *options) error {
 	if opts.user, err = p.ResolveUser(opts.machine, opts.user); err != nil {
 		return err
 	}
+	if opts.identityFile == "" {
+		opts.identityFile = cli.Config().SSHIdentityFile
+	}
 
 	var (
-		localHost  = "127.0.0.1"
-		localPort  = portforward.RandomLocalPort()
-		remotePort = "22"
+		localHost = "127.0.0.1"
+		localPort = portforward.RandomLocalPort()
 	)
 
-	tunnel, err := portforward.StartTunnel(ctx, cli.Client(), portforward.TunnelOptions{
-		PlayID:          p.ID,
-		Machine:         opts.machine,
-		SSHUser:         opts.user,
-		SSHIdentityFile: cli.Config().SSHIdentityFile,
-		Out:             cli,
-	})
+	// (A relay to the machine's own SSH server: a bare machine works too, once the labctl's key is authorized in it.)
+	relay, err := portforward.StartSSHRelay(
+		ctx, cli.Client(), p, opts.machine,
+		portforward.SSHOptions{User: opts.user, IdentityFile: opts.identityFile},
+		cli,
+	)
 	if err != nil {
-		return fmt.Errorf("couldn't start tunnel: %w", err)
+		return fmt.Errorf("couldn't reach the machine: %w", err)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	status, err := relay.StartForwarding(ctx, net.JoinHostPort(localHost, localPort))
+	if err != nil {
+		return fmt.Errorf("couldn't start SSH proxy: %w", err)
+	}
 	go func() {
-		status := tunnel.StartForwarding(ctx, portforward.ForwardingSpec{
-			LocalPort:  localPort,
-			LocalHost:  localHost,
-			RemotePort: remotePort,
-		})
 		if err := <-status; err != nil {
-			slog.Debug("Tunnel forwarding exited with error", "error", err.Error())
+			slog.Debug("SSH proxy exited with error", "error", err.Error())
 		}
 	}()
 
 	cli.PrintAux("Waiting for the SSH connection to be ready...\n")
 
 	if err := retry.UntilSuccess(ctx, func() error {
-		return runRemoteCommand(ctx, cli.Config().SSHIdentityFile, opts.user, localHost, localPort, "true")
+		return runRemoteCommand(ctx, opts.identityFile, opts.user, localHost, localPort, "true")
 	}, 30, 1*time.Second); err != nil {
 		return fmt.Errorf("couldn't establish SSH connection: %w", err)
 	}
@@ -282,7 +292,7 @@ func runIDE(ctx context.Context, cli labcli.CLI, opts *options) error {
 		"-o", "StrictHostKeyChecking=no",
 		"-o", "IdentitiesOnly=yes",
 		"-o", "PreferredAuthentications=publickey",
-		"-i", cli.Config().SSHIdentityFile,
+		"-i", opts.identityFile,
 		"-p", localPort,
 		fmt.Sprintf("%s@%s", opts.user, localHost),
 		"true",
@@ -291,7 +301,7 @@ func runIDE(ctx context.Context, cli labcli.CLI, opts *options) error {
 
 	if workDir != homeDir {
 		if err := runRemoteCommand(
-			ctx, cli.Config().SSHIdentityFile, opts.user, localHost, localPort,
+			ctx, opts.identityFile, opts.user, localHost, localPort,
 			fmt.Sprintf("mkdir -p %s", workDir),
 		); err != nil {
 			return fmt.Errorf("couldn't create working directory: %w", err)
@@ -323,7 +333,7 @@ func runIDE(ctx context.Context, cli labcli.CLI, opts *options) error {
 
 	cli.PrintAux("\n# If the IDE fails to connect, add the following to your ~/.ssh/config:\n")
 	cli.PrintAux("Host localhost 127.0.0.1 ::1\n")
-	cli.PrintAux("  IdentityFile %s\n", cli.Config().SSHIdentityFile)
+	cli.PrintAux("  IdentityFile %s\n", opts.identityFile)
 	cli.PrintAux("  AddKeysToAgent yes\n")
 	if runtime.GOOS == "darwin" {
 		cli.PrintAux("  UseKeychain yes\n")
@@ -367,10 +377,10 @@ func cloneRepos(ctx context.Context, cli labcli.CLI, opts *options, repos []repo
 			var err error
 			if opts.forwardAgent {
 				err = runRemoteCommandWithAgent(
-					ctx, cli.Config().SSHIdentityFile, opts.user, localHost, localPort, cloneCmd)
+					ctx, opts.identityFile, opts.user, localHost, localPort, cloneCmd)
 			} else {
 				err = runRemoteCommand(
-					ctx, cli.Config().SSHIdentityFile, opts.user, localHost, localPort, cloneCmd)
+					ctx, opts.identityFile, opts.user, localHost, localPort, cloneCmd)
 			}
 			if err != nil {
 				mu.Lock()

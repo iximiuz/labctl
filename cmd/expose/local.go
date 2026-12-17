@@ -167,7 +167,7 @@ func runLocal(ctx context.Context, cli labcli.CLI, opts *localOptions) error {
 		return fmt.Errorf("couldn't get playground: %w", err)
 	}
 
-	if opts.machine, err = p.ResolveMachine(opts.machine); err != nil {
+	if opts.machine, err = portforward.TunnelMachine(p, opts.machine); err != nil {
 		return err
 	}
 

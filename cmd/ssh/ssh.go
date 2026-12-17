@@ -2,14 +2,9 @@ package ssh
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -17,7 +12,6 @@ import (
 	"github.com/iximiuz/labctl/internal/completion"
 	"github.com/iximiuz/labctl/internal/labcli"
 	"github.com/iximiuz/labctl/internal/portforward"
-	"github.com/iximiuz/labctl/internal/retry"
 	"github.com/iximiuz/labctl/internal/ssh"
 )
 
@@ -28,12 +22,17 @@ const example = `  # SSH into the first machine in the playground
 	labctl ssh 65e78a64366c2b0cf9ddc34c --machine node-02
 
 	# Execute a command on the remote machine
-	labctl ssh 65e78a64366c2b0cf9ddc34c -- ls -la /`
+	labctl ssh 65e78a64366c2b0cf9ddc34c -- ls -la /
+
+	# SSH into a Bare VM with a key that is authorized in it
+	labctl ssh 65e78a64366c2b0cf9ddc34c -i ~/.ssh/id_ed25519`
 
 type options struct {
 	playID  string
 	machine string
 	user    string
+
+	identityFile string
 
 	command []string
 
@@ -52,6 +51,10 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.playID = args[0]
 			opts.command = cmd.Flags().Args()[1:]
+
+			if opts.identityFile == "" {
+				opts.identityFile = cli.Config().SSHIdentityFile
+			}
 
 			return labcli.WrapStatusError(runSSHSession(cmd.Context(), cli, &opts))
 		},
@@ -72,6 +75,14 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		"u",
 		"",
 		`SSH user (default: the machine's default login user)`,
+	)
+	flags.StringVarP(
+		&opts.identityFile,
+		"identity-file",
+		"i",
+		"",
+		`SSH private key to log in with (default: the labctl's own key). Its public key (the .pub file next to it) `+
+			`gets authorized in the machine automatically - except for Bare VMs, where it's on you`,
 	)
 	flags.BoolVar(
 		&opts.forwardAgent,
@@ -96,7 +107,7 @@ func runSSHSession(ctx context.Context, cli labcli.CLI, opts *options) error {
 		return err
 	}
 
-	sess, errCh, err := StartSSHSession(ctx, cli, p, opts.machine, opts.user, opts.command, opts.forwardAgent)
+	sess, errCh, err := startSSHSession(ctx, cli, p, opts.machine, opts.user, opts.identityFile, opts.command, opts.forwardAgent)
 	if err != nil {
 		return fmt.Errorf("couldn't start SSH session: %w", err)
 	}
@@ -112,6 +123,7 @@ func runSSHSession(ctx context.Context, cli labcli.CLI, opts *options) error {
 	return nil
 }
 
+// StartSSHSession logs into the machine with the labctl's own SSH key.
 func StartSSHSession(
 	ctx context.Context,
 	cli labcli.CLI,
@@ -121,87 +133,33 @@ func StartSSHSession(
 	command []string,
 	forwardAgent bool,
 ) (*ssh.Session, <-chan error, error) {
-	tunnel, err := portforward.StartTunnel(ctx, cli.Client(), portforward.TunnelOptions{
-		PlayID:          play.ID,
-		Machine:         machine,
-		SSHUser:         user,
-		SSHIdentityFile: cli.Config().SSHIdentityFile,
-		Out:             cli,
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("couldn't start tunnel: %w", err)
-	}
+	return startSSHSession(ctx, cli, play, machine, user, cli.Config().SSHIdentityFile, command, forwardAgent)
+}
 
-	ctx, cancel := context.WithCancel(ctx)
-
-	// Bind the local side of the forwarding synchronously, letting the kernel
-	// pick a guaranteed-free port (a fixed random port used to collide with
-	// the ephemeral port range, leaving the forwarder dead and every dial
-	// below refused). Bind errors surface right here instead of manifesting
-	// as a minute of connection-refused dials.
-	localAddr, fwdDoneCh, err := tunnel.ListenAndForward(ctx, portforward.ForwardingSpec{
-		LocalPort:  "0",
-		RemotePort: "22",
-	})
-	if err != nil {
-		cancel()
-		return nil, nil, fmt.Errorf("couldn't start local port forwarding: %w", err)
-	}
-
-	_, localPort, err := net.SplitHostPort(localAddr.String())
-	if err != nil {
-		cancel()
-		return nil, nil, fmt.Errorf("couldn't parse forwarder's local address %q: %w", localAddr, err)
-	}
-
-	// The local listener starts accepting connections before the tunnel is
-	// ready end-to-end, so a successful dial doesn't mean the remote sshd is
-	// reachable yet - the first SSH handshakes may be dropped with a
-	// connection reset. Retry the dial and the handshake together, with a
-	// fresh connection per attempt, bailing out early on permanent errors
-	// (e.g. authentication failures or the forwarder having stopped).
-	var (
-		dial net.Dialer
-		conn net.Conn
-		sess *ssh.Session
-		addr = "localhost:" + localPort
+func startSSHSession(
+	ctx context.Context,
+	cli labcli.CLI,
+	play *api.Play,
+	machine string,
+	user string,
+	identityFile string,
+	command []string,
+	forwardAgent bool,
+) (*ssh.Session, <-chan error, error) {
+	// The connection goes through the play's server right to the machine's sshd.
+	sess, err := portforward.DialSSH(
+		ctx, cli.Client(), play, machine,
+		portforward.SSHOptions{User: user, IdentityFile: identityFile},
+		forwardAgent, cli,
 	)
-	if err := retry.UntilSuccess(ctx, func() error {
-		select {
-		case fwdErr, ok := <-fwdDoneCh:
-			if ok && fwdErr != nil {
-				return retry.Unrecoverable(fmt.Errorf("local port forwarding stopped: %w", fwdErr))
-			}
-			return retry.Unrecoverable(errors.New("local port forwarding stopped"))
-		default:
-		}
-
-		conn, err = dial.DialContext(ctx, "tcp", addr)
-		if err != nil {
-			return fmt.Errorf("couldn't connect to the forwarded SSH port %s: %w", addr, err)
-		}
-
-		sess, err = ssh.NewSession(conn, user, cli.Config().SSHIdentityFile, forwardAgent)
-		if err != nil {
-			conn.Close()
-			err = fmt.Errorf("couldn't create SSH session: %w", err)
-			if isTransientSSHError(err) {
-				return err
-			}
-			return retry.Unrecoverable(err)
-		}
-
-		return nil
-	}, 60, 1*time.Second); err != nil {
-		cancel()
+	if err != nil {
 		return nil, nil, err
 	}
 
 	runErrCh := make(chan error, 1)
 
 	go func() {
-		defer conn.Close()
-		defer cancel()
+		defer sess.Close()
 		defer close(runErrCh)
 
 		err := sess.Run(ctx, cli, strings.Join(command, " "))
@@ -211,23 +169,4 @@ func StartSSHSession(
 	}()
 
 	return sess, runErrCh, nil
-}
-
-// isTransientSSHError tells apart transport failures that are likely to go
-// away on retry (the tunnel isn't ready end-to-end yet, or the connection
-// was dropped mid-handshake) from permanent ones, such as authentication
-// failures, that will only fail again.
-func isTransientSSHError(err error) bool {
-	if strings.Contains(err.Error(), "unable to authenticate") {
-		return false
-	}
-
-	var netErr net.Error
-	return errors.Is(err, io.EOF) ||
-		errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, net.ErrClosed) ||
-		errors.Is(err, syscall.ECONNRESET) ||
-		errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.EPIPE) ||
-		errors.As(err, &netErr)
 }

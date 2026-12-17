@@ -298,11 +298,14 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 		return fmt.Errorf("couldn't start the playground: %w", err)
 	}
 
-	if opts.machine, err = play.ResolveMachine(opts.machine); err != nil {
-		return err
-	}
-	if opts.user, err = play.ResolveUser(opts.machine, opts.user); err != nil {
-		return err
+	// (A bare machine is as good as any other: the SSH server is its own, and the labctl's key is its user's to authorize.)
+	if opts.ssh || opts.ide != "" {
+		if opts.machine, err = play.ResolveMachine(opts.machine); err != nil {
+			return err
+		}
+		if opts.user, err = play.ResolveUser(opts.machine, opts.user); err != nil {
+			return err
+		}
 	}
 
 	cli.PrintAux("New %s playground started with ID %s\n", opts.playground, play.ID)
@@ -382,7 +385,7 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 	var portForwardErrCh <-chan error
 	if opts.withPortForwards {
 		var err error
-		portForwardErrCh, err = portforward.RestoreSavedForwards(ctx, cli.Client(), play.ID, cli)
+		portForwardErrCh, err = portforward.RestoreSavedForwards(ctx, cli.Client(), play.ID, cli.Config().SSHIdentityFile, cli)
 		if err != nil {
 			return err
 		}

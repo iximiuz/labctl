@@ -253,6 +253,32 @@ To dispose of a running or stopped playground, completely erasing its data, use 
 labctl playground destroy <playground-id>
 ```
 
+### Bare VMs
+
+A bare VM is a firmware-booted VM with nothing of the platform inside: you install an OS from an ISO or boot a ready system disk image, and get to it through its serial console (or SSH, once it runs a server).
+
+```sh
+labctl vm images                       # the installers and system disk images to choose from
+labctl vm create debian-13 --disk-size 40GiB
+labctl vm start <vm-id>                # prints the ID of the VM's run - a playground run
+labctl playground machine start-installer <playground-id> vm-01
+labctl playground machine start-installer <playground-id> vm-01 --reboot \
+  --kernel-args "auto=true priority=critical url=http://<host>/preseed.cfg"   # an unattended installation
+labctl vm stop <vm-id>
+labctl vm list
+```
+
+Once the VM's system runs an SSH server, `labctl ssh`, `labctl ssh-proxy`, and `labctl port-forward` work with it, too.
+The SSH keys of a bare VM are yours to manage: authorize a public key in the guest, and pass its private half with `-i`
+(the default is labctl's own key, `~/.ssh/iximiuz_labs_user` - with it authorized in the VM, `labctl cp` and `labctl ide` work as well):
+
+```sh
+labctl ssh <playground-id> -u root -i ~/.ssh/id_ed25519
+labctl ssh-proxy <playground-id> --user root -i ~/.ssh/id_ed25519
+labctl port-forward <playground-id> -L 8080:80   # to a port the VM listens on at its own address
+labctl port-forward <playground-id> -u root -i ~/.ssh/id_ed25519 -R 9090:127.0.0.1:3000   # through the VM's SSH server
+```
+
 ### Skills for AI agents
 
 `labctl` ships skills and rules that teach AI agents to use `labctl`:

@@ -173,11 +173,14 @@ func restartPlay(ctx context.Context, cli labcli.CLI, opts *restartOptions) erro
 
 	cli.PrintAux("Playground has been restarted.\n")
 
-	if opts.machine, err = play.ResolveMachine(opts.machine); err != nil {
-		return err
-	}
-	if opts.user, err = play.ResolveUser(opts.machine, opts.user); err != nil {
-		return err
+	// (See runStartPlayground.)
+	if opts.ssh || opts.ide != "" {
+		if opts.machine, err = play.ResolveMachine(opts.machine); err != nil {
+			return err
+		}
+		if opts.user, err = play.ResolveUser(opts.machine, opts.user); err != nil {
+			return err
+		}
 	}
 
 	if opts.open {
@@ -189,7 +192,7 @@ func restartPlay(ctx context.Context, cli labcli.CLI, opts *restartOptions) erro
 	var portForwardErrCh <-chan error
 	if opts.withPortForwards {
 		var err error
-		portForwardErrCh, err = portforward.RestoreSavedForwards(ctx, cli.Client(), play.ID, cli)
+		portForwardErrCh, err = portforward.RestoreSavedForwards(ctx, cli.Client(), play.ID, cli.Config().SSHIdentityFile, cli)
 		if err != nil {
 			return err
 		}

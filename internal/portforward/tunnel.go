@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,6 +59,28 @@ const (
 	progressEvery = 30 * time.Second
 )
 
+// TunnelMachine resolves the machine of the play to start a tunnel into: the
+// named one, or the first one that is not bare. A tunnel goes through the
+// platform's agent in the machine, and a bare machine runs none - so it's
+// refused right here, before the caller saves anything for a tunnel that can't
+// be (a port forward, an exposed port).
+func TunnelMachine(play *api.Play, name string) (string, error) {
+	if name != "" {
+		if _, err := play.ResolveMachine(name); err != nil {
+			return "", err
+		}
+	}
+
+	i := slices.IndexFunc(play.Machines, func(m api.Machine) bool {
+		return m.Kind != "bare" && (name == "" || m.Name == name)
+	})
+	if i < 0 {
+		return "", fmt.Errorf("couldn't start tunnel: %w", api.ErrNotSupportedForBareVMs)
+	}
+
+	return play.Machines[i].Name, nil
+}
+
 func StartTunnel(ctx context.Context, client *api.Client, opts TunnelOptions) (*Tunnel, error) {
 	var (
 		sshPubKey string
@@ -70,31 +93,17 @@ func StartTunnel(ctx context.Context, client *api.Client, opts TunnelOptions) (*
 		}
 	}
 
-	stopProgress := opts.reportProgress(ctx)
-
-	// The tunnel endpoint itself absorbs the wait: it holds the request while
-	// the machine comes up and only answers 503 once its own budget runs out,
-	// so the common case (a machine ready within seconds) costs exactly one
-	// request and no control-plane traffic. Only the slow-boot tail retries,
-	// which keeps a 20-minute boot at tens of requests rather than the hundreds
-	// a fixed interval would cost.
-	resp, err := backoff.Retry(ctx, func() (*api.StartTunnelResponse, error) {
-		resp, err := client.StartTunnel(ctx, opts.PlayID, api.StartTunnelRequest{
+	resp, err := waitForMachine(ctx, opts, func() (*api.StartTunnelResponse, error) {
+		return client.StartTunnel(ctx, opts.PlayID, api.StartTunnelRequest{
 			Machine:          opts.Machine,
 			Access:           api.PortAccessPrivate,
 			GenerateLoginURL: true,
 			SSHUser:          opts.SSHUser,
 			SSHPubKey:        sshPubKey,
 		})
-		if err != nil && !retryableTunnelError(err) {
-			return nil, backoff.Permanent(err)
-		}
-
-		return resp, err
-	}, retryOptions(tunnelStartTimeout)...)
-
-	if waited := stopProgress(); waited && err == nil {
-		opts.Out.PrintAux("Machine is ready.\n")
+	})
+	if errors.Is(err, api.ErrNotSupportedForBareVMs) {
+		return nil, err // the server's final answer - it reads best as it is
 	}
 	if err != nil {
 		return nil, fmt.Errorf("client.StartTunnel(): %w", err)
@@ -111,6 +120,32 @@ func StartTunnel(ctx context.Context, client *api.Client, opts TunnelOptions) (*
 		url:   resp.URL,
 		token: token,
 	}, nil
+}
+
+// waitForMachine starts a tunnel (or a relay) into the machine, waiting the
+// machine out if it isn't up yet. The endpoint itself absorbs the wait: it holds
+// the request while the machine comes up and only answers 503 once its own
+// budget runs out, so the common case (a machine ready within seconds) costs
+// exactly one request and no control-plane traffic. Only the slow-boot tail
+// retries, which keeps a 20-minute boot at tens of requests rather than the
+// hundreds a fixed interval would cost.
+func waitForMachine[T any](ctx context.Context, opts TunnelOptions, start func() (*T, error)) (*T, error) {
+	stopProgress := opts.reportProgress(ctx)
+
+	resp, err := backoff.Retry(ctx, func() (*T, error) {
+		resp, err := start()
+		if err != nil && !retryableTunnelError(err) {
+			return nil, backoff.Permanent(err)
+		}
+
+		return resp, err
+	}, retryOptions(tunnelStartTimeout)...)
+
+	if waited := stopProgress(); waited && err == nil {
+		opts.Out.PrintAux("Machine is ready.\n")
+	}
+
+	return resp, err
 }
 
 // reportProgress starts printing "still waiting" lines once the tunnel has been

@@ -15,7 +15,7 @@ import (
 
 // runRestorePortForwards restores saved port forwards and blocks until done.
 func runRestorePortForwards(ctx context.Context, cli labcli.CLI, opts *options) error {
-	resultCh, err := portforward.RestoreSavedForwards(ctx, cli.Client(), opts.playID, cli)
+	resultCh, err := portforward.RestoreSavedForwards(ctx, cli.Client(), opts.playID, opts.identityFile, cli)
 	if err != nil {
 		return err
 	}
@@ -26,6 +26,10 @@ func runRestorePortForwards(ctx context.Context, cli labcli.CLI, opts *options) 
 type options struct {
 	playID  string
 	machine string
+
+	// The remote forwards of a Bare VM go through its own SSH server.
+	user         string
+	identityFile string
 
 	locals       []string
 	localsParsed []portforward.ForwardingSpec
@@ -74,6 +78,10 @@ When using -L|-R flags, port forwards are automatically saved to the playground'
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.playID = args[0]
 			cli.SetQuiet(opts.quiet)
+
+			if opts.identityFile == "" {
+				opts.identityFile = cli.Config().SSHIdentityFile
+			}
 
 			// Handle list mode
 			if opts.list {
@@ -137,6 +145,20 @@ When using -L|-R flags, port forwards are automatically saved to the playground'
 		"R",
 		nil,
 		`Remote port forwarding in the form [REMOTE_HOST:]REMOTE_PORT:LOCAL_HOST:LOCAL_PORT`,
+	)
+	flags.StringVarP(
+		&opts.user,
+		"user",
+		"u",
+		"",
+		`SSH user for the remote forwards of a Bare VM - they go through its own SSH server (default: the machine's default login user)`,
+	)
+	flags.StringVarP(
+		&opts.identityFile,
+		"identity-file",
+		"i",
+		"",
+		`SSH private key for the remote forwards of a Bare VM, authorized in it by you (default: the labctl's own key)`,
 	)
 	flags.BoolVarP(
 		&opts.quiet,
@@ -231,11 +253,25 @@ func runPortForward(ctx context.Context, cli labcli.CLI, opts *options) error {
 	if opts.machine, err = p.ResolveMachine(opts.machine); err != nil {
 		return err
 	}
+	if opts.user, err = p.ResolveUser(opts.machine, opts.user); err != nil {
+		return err
+	}
 
-	// Save port forwards to play's config
 	allSpecs := []portforward.ForwardingSpec{}
 	allSpecs = append(allSpecs, opts.localsParsed...)
 	allSpecs = append(allSpecs, opts.remotesParsed...)
+
+	// (Before anything is saved: a forward that can't be is refused right here.)
+	doneChs, err := portforward.StartForwardings(
+		ctx, cli.Client(), p, opts.machine, allSpecs,
+		portforward.SSHOptions{User: opts.user, IdentityFile: opts.identityFile},
+		cli,
+	)
+	if err != nil {
+		return err
+	}
+
+	// Save port forwards to play's config
 	for _, spec := range allSpecs {
 		pf, err := spec.ToPortForward(opts.machine)
 		if err != nil {
@@ -246,23 +282,11 @@ func runPortForward(ctx context.Context, cli labcli.CLI, opts *options) error {
 		}
 	}
 
-	tunnel, err := portforward.StartTunnel(ctx, cli.Client(), portforward.TunnelOptions{
-		PlayID:  p.ID,
-		Machine: opts.machine,
-		Out:     cli,
-	})
-	if err != nil {
-		return fmt.Errorf("couldn't start tunnel: %w", err)
-	}
-
-	var doneChs []<-chan error
 	for _, spec := range opts.localsParsed {
 		cli.PrintAux("Forwarding %s (local) -> %s (remote)\n", spec.LocalAddr(), spec.RemoteAddr())
-		doneChs = append(doneChs, tunnel.StartForwarding(ctx, spec))
 	}
 	for _, spec := range opts.remotesParsed {
 		cli.PrintAux("Forwarding %s (remote) -> %s (local)\n", spec.RemoteAddr(), spec.LocalAddr())
-		doneChs = append(doneChs, tunnel.StartForwarding(ctx, spec))
 	}
 
 	var exitErr error

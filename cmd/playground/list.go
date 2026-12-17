@@ -106,6 +106,14 @@ func runListPlays(ctx context.Context, cli labcli.CLI, opts *listOptions) error 
 		return nil
 	}
 
+	if slices.ContainsFunc(filteredPlays, func(p *api.Play) bool { return p.BareVM != "" }) {
+		vms, err := cli.Client().ListBareVMs(ctx)
+		if err != nil {
+			return fmt.Errorf("couldn't list bare VMs: %w", err)
+		}
+		nameBareVMRuns(filteredPlays, vms)
+	}
+
 	printer := newListPrinter(cli.OutputStream(), opts.output)
 
 	if err := printer.Print(filteredPlays); err != nil {
@@ -156,6 +164,28 @@ func newListPrinter(w io.Writer, output string) listPrinter {
 	default:
 		// This should never happen
 		panic(fmt.Errorf("invalid output format: %s (supported formats: table, json)", output))
+	}
+}
+
+// nameBareVMRuns gives the standalone runs of Bare VMs what they have none of
+// their own: such a run goes by the title of its VM, and its page is the VM's -
+// gone with the VM (which a run that is still being destroyed outlives).
+func nameBareVMRuns(plays []*api.Play, vms []*api.BareVM) {
+	titles := make(map[string]string, len(vms))
+	for _, vm := range vms {
+		titles[vm.ID] = vm.Title
+	}
+
+	for _, play := range plays {
+		if play.BareVM == "" {
+			continue
+		}
+
+		if title, ok := titles[play.BareVM]; !ok {
+			play.PageURL = ""
+		} else if play.Title == "" {
+			play.Title = title
+		}
 	}
 }
 

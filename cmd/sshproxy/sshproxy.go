@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -21,6 +22,10 @@ type Options struct {
 	Machine string
 	User    string
 	Address string
+
+	// IdentityFile is the SSH private key to connect through the proxy with
+	// (default: the labctl's own key).
+	IdentityFile string
 
 	IDE   string
 	Quiet bool
@@ -74,6 +79,14 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		"",
 		`Local address to map to the machine's SSHD port (default: 'localhost:<random port>')`,
 	)
+	flags.StringVarP(
+		&opts.IdentityFile,
+		"identity-file",
+		"i",
+		"",
+		`SSH private key to connect with (default: the labctl's own key). Its public key (the .pub file next to it) `+
+			`gets authorized in the machine automatically - except for Bare VMs, where it's on you`,
+	)
 	flags.StringVar(
 		&opts.IDE,
 		"ide",
@@ -111,6 +124,9 @@ func RunSSHProxy(ctx context.Context, cli labcli.CLI, opts *Options) error {
 	if opts.User, err = p.ResolveUser(opts.Machine, opts.User); err != nil {
 		return err
 	}
+	if opts.IdentityFile == "" {
+		opts.IdentityFile = cli.Config().SSHIdentityFile
+	}
 
 	var (
 		localPort  = portStr(opts.Address)
@@ -131,28 +147,27 @@ func RunSSHProxy(ctx context.Context, cli labcli.CLI, opts *Options) error {
 		cli.PrintErr("Warning: couldn't save port forward: %v\n", err)
 	}
 
-	tunnel, err := portforward.StartTunnel(ctx, cli.Client(), portforward.TunnelOptions{
-		PlayID:          p.ID,
-		Machine:         opts.Machine,
-		SSHUser:         opts.User,
-		SSHIdentityFile: cli.Config().SSHIdentityFile,
-		Out:             cli,
-	})
+	// The proxy is a relay to the machine's own SSH server - so it works for
+	// bare machines too (with a key that their user has authorized there).
+	relay, err := portforward.StartSSHRelay(
+		ctx, cli.Client(), p, opts.Machine,
+		portforward.SSHOptions{User: opts.User, IdentityFile: opts.IdentityFile},
+		cli,
+	)
 	if err != nil {
-		return fmt.Errorf("couldn't start tunnel: %w", err)
+		return fmt.Errorf("couldn't reach the machine: %w", err)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	status, err := relay.StartForwarding(ctx, net.JoinHostPort(localHost, localPort))
+	if err != nil {
+		return fmt.Errorf("couldn't start SSH proxy: %w", err)
+	}
 	go func() {
-		status := tunnel.StartForwarding(ctx, portforward.ForwardingSpec{
-			LocalPort:  localPort,
-			LocalHost:  localHost,
-			RemotePort: remotePort,
-		})
 		if err := <-status; err != nil {
-			slog.Debug("Tunnel forwarding exited with error", "error", err.Error())
+			slog.Debug("SSH proxy exited with error", "error", err.Error())
 		}
 	}()
 
@@ -169,7 +184,7 @@ func RunSSHProxy(ctx context.Context, cli labcli.CLI, opts *Options) error {
 			"-o", "StrictHostKeyChecking=no",
 			"-o", "IdentitiesOnly=yes",
 			"-o", "PreferredAuthentications=publickey",
-			"-i", cli.Config().SSHIdentityFile,
+			"-i", opts.IdentityFile,
 			fmt.Sprintf("ssh://%s@%s:%s", opts.User, localHost, localPort),
 		)
 		warmup.Run()
@@ -186,16 +201,16 @@ func RunSSHProxy(ctx context.Context, cli labcli.CLI, opts *Options) error {
 		cli.PrintAux("SSH proxy is running on %s\n", localPort)
 		cli.PrintAux(
 			"\n# Connect from the terminal:\nssh -i %s ssh://%s@%s:%s\n",
-			cli.Config().SSHIdentityFile, opts.User, localHost, localPort,
+			opts.IdentityFile, opts.User, localHost, localPort,
 		)
 		cli.PrintAux(
 			"\n# Copy a file from/to the machine using scp:\nscp -i %s -P %s %s@%s:path/to/file .\n",
-			cli.Config().SSHIdentityFile, localPort, opts.User, localHost,
+			opts.IdentityFile, localPort, opts.User, localHost,
 		)
 
 		cli.PrintAux("\n# For better experience, add the following to your ~/.ssh/config:\n")
 		cli.PrintAux("Host localhost 127.0.0.1 ::1\n")
-		cli.PrintAux("  IdentityFile %s\n", cli.Config().SSHIdentityFile)
+		cli.PrintAux("  IdentityFile %s\n", opts.IdentityFile)
 		cli.PrintAux("  AddKeysToAgent yes\n")
 		if runtime.GOOS == "darwin" {
 			cli.PrintAux("  UseKeychain yes\n")
@@ -212,7 +227,7 @@ func RunSSHProxy(ctx context.Context, cli labcli.CLI, opts *Options) error {
 			Machine:      opts.Machine,
 			ProxyHost:    localHost,
 			ProxyPort:    localPort,
-			IdentityFile: cli.Config().SSHIdentityFile,
+			IdentityFile: opts.IdentityFile,
 		}
 		if err := opts.WithProxy(ctx, info); err != nil {
 			return fmt.Errorf("proxy callback failed: %w", err)

@@ -22,6 +22,7 @@ var (
 	ErrAuthenticationRequired = errors.New("authentication required")
 	ErrGatewayTimeout         = errors.New("gateway timeout")
 	ErrNotFound               = errors.New("not found")
+	ErrNotSupportedForBareVMs = errors.New("not supported for Bare VMs")
 	ErrRateLimitExceeded      = errors.New("rate limit exceeded")
 	ErrServiceUnavailable     = errors.New("service unavailable")
 )
@@ -79,6 +80,14 @@ func isNotFoundResponse(resp *http.Response) bool {
 	return resp.StatusCode == http.StatusNotFound
 }
 
+// isNotSupportedOnBareMachine tells the refusal of an operation that needs the
+// platform's agent in the guest (SSH tunnels, port forwarding, the journal) -
+// a bare machine (a Bare VM, or one in a playground) runs none. The server has
+// no error code for it, only the wording: "... not supported on bare machines."
+func isNotSupportedOnBareMachine(body []byte) bool {
+	return strings.Contains(errorMessageFromBody(body), "not supported on bare machines")
+}
+
 func isRateLimitExceededResponse(resp *http.Response) bool {
 	return resp.StatusCode == http.StatusTooManyRequests
 }
@@ -117,6 +126,11 @@ func NewClient(opts ClientOptions) *Client {
 			return nil
 		}},
 	}
+}
+
+// WebSocketOrigin is the origin the play servers expect of the CLI's WebSocket connections.
+func (c *Client) WebSocketOrigin() string {
+	return "https://cli." + strings.TrimPrefix(c.baseURL, "https://")
 }
 
 func (c *Client) SetCredentials(sessionID, accessToken string) {
@@ -454,6 +468,11 @@ func (c *Client) doRequest(req *http.Request) (*http.Response, error) {
 			resp.Body.Close()
 
 			switch resp.StatusCode {
+			case http.StatusBadRequest:
+				if isNotSupportedOnBareMachine(body) {
+					return nil, backoff.Permanent(ErrNotSupportedForBareVMs)
+				}
+
 			case http.StatusUnauthorized:
 				return nil, backoff.Permanent(ErrAuthenticationRequired)
 

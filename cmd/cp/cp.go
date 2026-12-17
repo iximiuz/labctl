@@ -36,6 +36,8 @@ type options struct {
 	machine string
 	user    string
 
+	identityFile string
+
 	playID     string
 	localPath  string
 	remotePath string
@@ -93,6 +95,14 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		"",
 		`SSH user (default: the machine's default login user)`,
 	)
+	flags.StringVarP(
+		&opts.identityFile,
+		"identity-file",
+		"i",
+		"",
+		`SSH private key to connect with (default: the labctl's own key). Its public key (the .pub file next to it) `+
+			`gets authorized in the machine automatically - except for Bare VMs, where it's on you`,
+	)
 	flags.BoolVarP(
 		&opts.recursive,
 		"recursive",
@@ -113,6 +123,8 @@ func runCopy(ctx context.Context, cli labcli.CLI, opts *options) error {
 		Machine: opts.machine,
 		User:    opts.user,
 		Quiet:   true,
+
+		IdentityFile: opts.identityFile,
 		WithProxy: func(ctx context.Context, info *sshproxy.SSHProxyInfo) error {
 			args := []string{
 				"-i", info.IdentityFile,

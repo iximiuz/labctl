@@ -14,12 +14,21 @@ import (
 // RestoreSavedForwards starts port forwarding for all saved port forwards in the background.
 // It returns a channel that will receive the result (nil on success, error on failure).
 // The caller can choose to wait on the channel or let it run in the background.
+// The SSH key is for the remote forwards of bare machines: they go through the
+// machine's own SSH server, as its default user.
 func RestoreSavedForwards(
 	ctx context.Context,
 	client *api.Client,
 	playID string,
+	sshIdentityFile string,
 	out labcli.Outputer,
 ) (<-chan error, error) {
+	// (The machines tell how to forward: a bare one is not tunneled into - see StartForwardings.)
+	play, err := client.GetPlay(ctx, playID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't get playground: %w", err)
+	}
+
 	forwards, err := client.ListPortForwards(ctx, playID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't list port forwards: %w", err)
@@ -48,19 +57,20 @@ func RestoreSavedForwards(
 
 		for machine, specs := range machineForwards {
 			g.Go(func() error {
-				tunnel, err := StartTunnel(ctx, client, TunnelOptions{
-					PlayID:  playID,
-					Machine: machine,
-					Out:     out,
-				})
+				user, err := play.ResolveUser(machine, "")
 				if err != nil {
-					return fmt.Errorf("couldn't start tunnel for machine %s: %w", machine, err)
+					return err
 				}
 
-				var doneChs []<-chan error
+				doneChs, err := StartForwardings(
+					ctx, client, play, machine, specs, SSHOptions{User: user, IdentityFile: sshIdentityFile}, out,
+				)
+				if err != nil {
+					return fmt.Errorf("machine %s: %w", machine, err)
+				}
+
 				for _, spec := range specs {
 					out.PrintAux("Forwarding %s -> %s (machine: %s)\n", spec.LocalAddr(), spec.RemoteAddr(), machine)
-					doneChs = append(doneChs, tunnel.StartForwarding(ctx, spec))
 				}
 
 				var exitErr error

@@ -96,6 +96,7 @@ func main() {
 		sshproxy.NewCommand(cli),
 		tutorial.NewCommand(cli),
 		versioncmd.NewCommand(cli),
+		playground.NewVMCommand(cli),
 	)
 
 	flags := cmd.PersistentFlags()

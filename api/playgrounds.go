@@ -153,6 +153,8 @@ func IsValidMachineBackend(b MachineBackend) bool {
 
 type PlaygroundMachine struct {
 	Name         string               `yaml:"name" json:"name"`
+	Kind         string               `yaml:"kind,omitempty" json:"kind,omitempty"`     // "bare" for a machine with nothing of the platform inside (default: "managed")
+	BareVM       string               `yaml:"bareVM,omitempty" json:"bareVM,omitempty"` // the bare VM of the user the machine is (its disks and resources are the VM's)
 	Users        []MachineUser        `yaml:"users,omitempty" json:"users,omitempty"`
 	Backend      MachineBackend       `yaml:"backend,omitempty" json:"backend,omitempty"`
 	NestedVirt   bool                 `yaml:"nestedVirt,omitempty" json:"nestedVirt,omitempty"` // lets the machine run VMs of its own
@@ -169,6 +171,8 @@ type PlaygroundMachine struct {
 func (m *PlaygroundMachine) UnmarshalYAML(node *yaml.Node) error {
 	type legacyMachine struct {
 		Name         string               `yaml:"name"`
+		Kind         string               `yaml:"kind,omitempty"`
+		BareVM       string               `yaml:"bareVM,omitempty"`
 		Users        []MachineUser        `yaml:"users,omitempty"`
 		Kernel       string               `yaml:"kernel,omitempty"`
 		Drives       []MachineDrive       `yaml:"drives,omitempty"`
@@ -199,6 +203,8 @@ func (m *PlaygroundMachine) UnmarshalYAML(node *yaml.Node) error {
 
 		// Convert legacy format to current format
 		m.Name = legacy.Name
+		m.Kind = legacy.Kind
+		m.BareVM = legacy.BareVM
 		m.Users = legacy.Users
 		if legacy.Kernel != "" {
 			m.Kernel = &MachineKernel{Source: legacy.Kernel}

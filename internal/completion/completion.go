@@ -129,7 +129,7 @@ func plays(cli labcli.CLI, filter func(*api.Play) bool) CompletionFunc {
 }
 
 // PlayMachineNames completes machine names for a play whose ID is the previous arg.
-// Use for: machine reboot/stop/restart/console subcommands.
+// Use for: machine reboot/reset/stop/restart/console/... subcommands.
 func PlayMachineNames(cli labcli.CLI) CompletionFunc {
 	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) != 1 {
@@ -149,6 +149,60 @@ func PlayMachineNames(cli labcli.CLI) CompletionFunc {
 		for _, m := range play.Machines {
 			completions = append(completions, m.Name)
 		}
+		return completions, noFileComp
+	}
+}
+
+// --- Bare VM completions ---
+
+// BareVMs completes the IDs of the user's bare VMs (described by their titles).
+// Use for: vm start/stop/update/clone/delete.
+func BareVMs(cli labcli.CLI) CompletionFunc {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) > 0 {
+			return nil, noFileComp
+		}
+
+		if cli.Client() == nil {
+			return nil, noFileComp
+		}
+
+		vms, err := cli.Client().ListBareVMs(cmd.Context())
+		if err != nil {
+			return nil, noFileComp
+		}
+
+		var completions []string
+		for _, vm := range vms {
+			completions = append(completions, fmt.Sprintf("%s\t%s", vm.ID, vm.Title))
+		}
+
+		return completions, noFileComp
+	}
+}
+
+// BareVMImages completes the names of the images a bare VM can be created with.
+// Use for: vm create.
+func BareVMImages(cli labcli.CLI) CompletionFunc {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) > 0 {
+			return nil, noFileComp
+		}
+
+		if cli.Client() == nil {
+			return nil, noFileComp
+		}
+
+		images, err := cli.Client().ListBareVMImages(cmd.Context())
+		if err != nil {
+			return nil, noFileComp
+		}
+
+		var completions []string
+		for _, image := range images {
+			completions = append(completions, fmt.Sprintf("%s\t%s", image.Name, image.Title))
+		}
+
 		return completions, noFileComp
 	}
 }
