@@ -261,6 +261,7 @@ A bare VM is a firmware-booted VM with nothing of the platform inside: you insta
 labctl vm images                       # the installers and system disk images to choose from
 labctl vm create debian-13 --disk-size 40GiB
 labctl vm start <vm-id>                # prints the ID of the VM's run - a playground run
+labctl console <playground-id>         # attach to the VM's serial console (Ctrl+] detaches)
 labctl playground machine start-installer <playground-id> vm-01
 labctl playground machine start-installer <playground-id> vm-01 --reboot \
   --kernel-args "auto=true priority=critical url=http://<host>/preseed.cfg"   # an unattended installation

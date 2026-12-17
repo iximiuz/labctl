@@ -18,12 +18,23 @@ type Shell struct {
 	AccessMode AccessMode `json:"access"`
 
 	URL string `json:"url"`
+
+	// LoginURL opens a session with the shell (one-time use) - present when asked for.
+	LoginURL string `json:"loginUrl,omitempty"`
 }
+
+const ShellKindConsole = "console"
 
 type ExposeShellRequest struct {
 	Machine string     `json:"machine"`
-	User    string     `json:"user"`
+	User    string     `json:"user,omitempty"`
 	Access  AccessMode `json:"access,omitempty"`
+
+	// Kind is empty for a regular (SSH) shell, or ShellKindConsole for the
+	// serial console of a bare machine.
+	Kind string `json:"kind,omitempty"`
+
+	GenerateLoginURL bool `json:"generateLoginUrl,omitempty"`
 }
 
 func (c *Client) ExposeShell(ctx context.Context, id string, req ExposeShellRequest) (*Shell, error) {

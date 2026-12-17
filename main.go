@@ -13,6 +13,7 @@ import (
 	apicmd "github.com/iximiuz/labctl/cmd/api"
 	"github.com/iximiuz/labctl/cmd/auth"
 	"github.com/iximiuz/labctl/cmd/challenge"
+	"github.com/iximiuz/labctl/cmd/console"
 	"github.com/iximiuz/labctl/cmd/content"
 	"github.com/iximiuz/labctl/cmd/course"
 	"github.com/iximiuz/labctl/cmd/cp"
@@ -81,6 +82,7 @@ func main() {
 		apicmd.NewCommand(cli),
 		auth.NewCommand(cli),
 		challenge.NewCommand(cli),
+		console.NewCommand(cli),
 		content.NewCommand(cli),
 		course.NewCommand(cli),
 		cp.NewCommand(cli),
