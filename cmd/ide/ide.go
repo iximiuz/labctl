@@ -435,7 +435,8 @@ func doRunRemoteCommand(ctx context.Context, identityFile, user, host, port, com
 }
 
 func repoBaseName(repo string) string {
-	name := strings.TrimSuffix(repo, ".git")
+	// "git clone" ignores trailing slashes, so do the same here.
+	name := strings.TrimSuffix(strings.TrimRight(repo, "/"), ".git")
 	parts := strings.Split(name, "/")
 	name = parts[len(parts)-1]
 	// Handle SSH-style URLs like git@github.com:user/repo
