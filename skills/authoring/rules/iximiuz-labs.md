@@ -165,6 +165,7 @@ A local CLI called [`labctl`](https://github.com/iximiuz/labctl) is used to inte
 - `labs-review-challenge` - review a challenge before publication: security, learning value, authoring rules, and a test run on a live playground
 - `labs-review-shell-gym` - review a Shell Gym before publication: security, training value, check reliability, authoring rules, and a validate-and-solve run in a live gym
 - `labs-edit-shell-gym` - the edit-and-test loop for a Shell Gym's learning path
+- `labs-perf-playgrounds` - measure a playground's startup on fresh instances (image pulls, boot, init tasks), find the critical path, and recommend what would shorten it
 
 **Terminating playgrounds: ALWAYS `labctl playground destroy`, NEVER `labctl playground stop`.** `stop` does not terminate the playground - it suspends it for a later resume, leaving the session lingering around. Ephemeral playgrounds (everything started for authoring/testing) must be destroyed. For challenge attempts, `labctl challenge stop <name>` is the right command (it tears down the attempt's playground too); if it fails, force it with `labctl playground destroy <playID>`.
 
