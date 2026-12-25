@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/briandowns/spinner"
 	"github.com/spf13/cobra"
 
+	"github.com/iximiuz/labctl/api"
 	"github.com/iximiuz/labctl/internal/completion"
 	"github.com/iximiuz/labctl/internal/labcli"
 )
@@ -57,23 +57,10 @@ func runDestroyPlayground(ctx context.Context, cli labcli.CLI, opts *destroyOpti
 		return fmt.Errorf("couldn't destroy the playground: %w", err)
 	}
 
-	s := spinner.New(spinner.CharSets[38], 300*time.Millisecond)
-	s.Writer = cli.AuxStream()
-	s.Prefix = "Waiting for playground to be destroyed... "
-	s.Start()
-
-	ctx, cancel := context.WithTimeout(ctx, destroyCommandTimeout)
-	defer cancel()
-
-	for ctx.Err() == nil {
-		if play, err := cli.Client().GetPlay(ctx, opts.playID); err == nil && !play.IsActive() {
-			s.FinalMSG = "Waiting for playground to be destroyed... Done.\n"
-			s.Stop()
-
-			return nil
-		}
-
-		time.Sleep(2 * time.Second)
+	if err := labcli.WaitPlay(ctx, cli, opts.playID, "be destroyed", destroyCommandTimeout, func(p *api.Play) bool {
+		return !p.IsActive()
+	}); err != nil {
+		return err
 	}
 
 	cli.PrintAux("Playground has been destroyed.\n")

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/briandowns/spinner"
 	"github.com/spf13/cobra"
 
 	"github.com/iximiuz/labctl/api"
@@ -149,26 +148,10 @@ func restartPlay(ctx context.Context, cli labcli.CLI, opts *restartOptions) erro
 		return fmt.Errorf("couldn't restart the playground: %w", err)
 	}
 
-	s := spinner.New(spinner.CharSets[38], 300*time.Millisecond)
-	s.Writer = cli.AuxStream()
-	s.Prefix = "Waiting for playground to restart... "
-	s.Start()
-
-	ctx, cancel := context.WithTimeout(ctx, restartCommandTimeout)
-	defer cancel()
-
-	for ctx.Err() == nil {
-		if play, err := cli.Client().GetPlay(ctx, opts.playId); err == nil {
-			if play.StateIs(api.StateRunning) {
-				s.FinalMSG = "Waiting for playground to restart... Done.\n"
-				s.Stop()
-				break
-			}
-
-			s.Prefix = fmt.Sprintf("Waiting for playground to restart... (%s) ", play.State())
-		}
-
-		time.Sleep(2 * time.Second)
+	if err := labcli.WaitPlay(ctx, cli, opts.playId, "restart", restartCommandTimeout, func(p *api.Play) bool {
+		return p.StateIs(api.StateRunning)
+	}); err != nil {
+		return err
 	}
 
 	cli.PrintAux("Playground has been restarted.\n")

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/briandowns/spinner"
 	"github.com/spf13/cobra"
 
+	"github.com/iximiuz/labctl/api"
 	"github.com/iximiuz/labctl/internal/completion"
 	"github.com/iximiuz/labctl/internal/labcli"
 )
@@ -101,26 +101,11 @@ func runStopCourseLesson(ctx context.Context, cli labcli.CLI, opts *stopOptions)
 		return fmt.Errorf("couldn't stop the course lesson: %w", err)
 	}
 
-	s := spinner.New(spinner.CharSets[38], 300*time.Millisecond)
-	s.Writer = cli.AuxStream()
-	s.Prefix = "Waiting for playground to stop... "
-	s.Start()
-
-	ctx, cancel := context.WithTimeout(ctx, stopCourseLessonTimeout)
-	defer cancel()
-
-	for ctx.Err() == nil {
-		if play, err := cli.Client().GetPlay(ctx, playID); err == nil && !play.IsActive() {
-			s.FinalMSG = "Waiting for playground to stop... Done.\n"
-			s.Stop()
-
-			return nil
-		}
-
-		time.Sleep(2 * time.Second)
+	if err := labcli.WaitPlay(ctx, cli, playID, "stop", stopCourseLessonTimeout, func(p *api.Play) bool {
+		return !p.IsActive()
+	}); err != nil {
+		return err
 	}
-
-	s.Stop()
 
 	cli.PrintAux("Playground has been stopped.\n")
 
