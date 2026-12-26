@@ -141,7 +141,7 @@ func PrintTip(cli labcli.CLI, contentDir string) {
 
 	if !installed {
 		if cli.AuxStream().IsTerminal() {
-			cli.PrintAux("Tip: Authoring with AI agents? Run '%s' to add the iximiuz Labs skills and rules to the project.\n", command)
+			cli.PrintAux("\nTip: Authoring with AI agents? Run '%s' to add the iximiuz Labs skills and rules to the project.\n", command)
 		}
 		return
 	}
@@ -158,7 +158,7 @@ func PrintTip(cli labcli.CLI, contentDir string) {
 	}
 
 	if outdated {
-		cli.PrintAux("Tip: The project's labctl skills are outdated. Run '%s' to update them.\n", command)
+		cli.PrintAux("\nTip: The project's labctl skills are outdated. Run '%s' to update them.\n", command)
 	}
 }
 
