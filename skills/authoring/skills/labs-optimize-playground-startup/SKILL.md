@@ -1,12 +1,13 @@
 ---
-name: labs-perf-playgrounds
+name: labs-optimize-playground-startup
 description: Measures how long an iximiuz Labs playground takes to become ready on fresh instances - the platform side (rootfs image pulls, VM preparation) and the author side (boot services, init tasks) - finds the critical path, and recommends what would shorten it. Works for a playground and for the playground of a challenge, tutorial, or course lesson. Use when asked why a playground starts slowly or how to make it start faster, to audit startup before publishing, or to check that a change to a playground's image or init tasks didn't make it slower.
 argument-hint: "<playground-name> | challenge <name> | tutorial <name> | course <course> <lesson>"
 ---
 
 Measure how long `$ARGUMENTS` takes to start, find where the time goes, and report what would shorten it.
 
-**Run nothing on the local machine except `labctl`.** Every other command runs in a playground through `labctl ssh`, even a one-off `curl` to a registry or an app (and the same goes for `docker`, `skopeo`, `jq`, `yq`, and scripts). Reading the content's and the image's source files is fine.
+**Never run content commands on the local machine.** Anything that the content or its image ships runs in a playground through `labctl ssh`, and so does every probe of a registry or an app (`curl`, `docker`, `skopeo`).
+Locally, run `labctl` (under `timeout` when it streams) and read-only tools such as `jq` and `grep` on its output and on the source files. Editing a temporary copy of the manifest locally is fine too.
 
 ## How a playground starts
 
@@ -32,15 +33,15 @@ How pulls behave:
 
 ## Rules of measurement
 
-- **Reading the source gives hypotheses, not findings.** A finding needs a measured interval on the critical path, and a fix counts as a saving only when a fresh instance shows it. Make no recommendation until you have timelines from at least two fresh instances.
-- **Measure only fresh instances.** A running or restarted instance has its init tasks done and its caches filled. Label each run cold or warm by its pull time, and report both.
+- **Reading the source gives hypotheses, not findings.** A finding needs a measured interval on the critical path, and a saving is measured only when a fresh instance shows it. Make no recommendation until you have timelines from at least two fresh instances.
+- **Measure only fresh instances.** A running or restarted instance has its init tasks done and its caches filled. Label each run cold or warm by its pull time. You can't choose the host, so you may never see one of the two.
 - **Don't disturb the measurement.** Stay off SSH while the playground initializes: on one or two vCPUs, even a short session competes with the setup. Follow its progress through the API with `labctl playground status <play-id>`, which needs no tunnel.
 - **Measure every run the same way.** Collect the same sources with the same commands, so that the runs can be compared.
 - **Report every run, not just the best one.** Don't rerun until the numbers look good. Runs that disagree point to a cold or warm pull or to a race, and either one belongs in the report.
 - **Check that a change took effect before you measure what it did.** A change reaches only the instances that start after it was pushed or published. Confirm that the fresh instance runs the new image digest, unit, or task. A change that never applied measures as "no improvement".
 - **Check that each signal means what you think.** For example, an init task that only checks a port can pass before the app can serve the learner.
 - **Change one thing at a time.** Measure fresh instances again after each change, and record the numbers before and after.
-- **Don't change the content, the images, or the manifest unless the user asks.**
+- **Don't change the content, the images, or the published manifest unless the user asks.** You can still measure a fix to an init task: start a fresh instance from an edited copy of the manifest (see step 3). Every other saving stays estimated until the user approves the change and a fresh instance shows the result.
 
 ## 1. Read the source
 
@@ -62,6 +63,12 @@ labctl tutorial start <name> --no-open --no-ssh --skip-wait-init --safety-discla
 labctl course start <course> <lesson> --quiet --no-open --no-ssh --skip-wait-init --safety-disclaimer-consent
 ```
 
+Every later step needs the play ID. The `playground`, `challenge`, and `course` commands above print it, but `labctl tutorial start` doesn't, so look it up:
+
+```sh
+labctl playground list --filter tutorial=<name>
+```
+
 Add `--as-free-tier-user` when free-tier learners can start the content.
 All the times come from server and VM timestamps, so it doesn't matter when the command returns.
 Wait until every init task is `completed` or `failed`, and any later milestone has passed, before you use SSH.
@@ -70,28 +77,38 @@ Wait until every init task is `completed` or `failed`, and any later milestone h
 
 - **The platform phases** are in `labctl api /plays/<play-id>`. Use `createdAt` and `status.stateEvents[]`: the pulls and the VM preparation run from `WARMING_UP` to `WARMED_UP`, and then the play is `RUNNING`. Each entry of `status.machines[].conditions[]` has a `lastTransitionAt`. `DriveSourcePulled=True` ends that machine's pull, and `RootfsBaked` and `SandboxStarted` follow. Read the conditions only after the play is `RUNNING`, because they can still move during the pulls.
 - **The init tasks** are in `labctl playground tasks <play-id> -o json`, with `lastRunAt` (one-second resolution, last run only) and `lastDurationMs`. Don't take the moment when `labctl playground tasks --wait` returns as the ready time: it polls with a backoff of up to 10 s.
-- **The examiner's log** (`examiner.service` on each machine) has a millisecond timestamp for every run of every task. It logs `starting task`, `exited with code N - will retry in 1s`, and `completed successfully`. A `needs:` wait starts at `depends on non-completed task ... postponing` and ends at `no longer blocked`. The examiner reruns a failing task about once a second. **The ready time** is the last init task's `completed successfully` minus `createdAt`.
+- **The examiner's log** (`examiner.service` on each machine) has a millisecond timestamp for every run of every task. It logs `starting task`, `exited with code N - will retry in 1s`, and `completed successfully`. A `needs:` wait starts at `depends on non-completed task ... postponing` and ends at `no longer blocked`. The examiner reruns a failing task about once a second. **The ready time** is the last init task's `completed successfully` minus `createdAt`. To cross-check it without SSH, use `status.initializedAt` from `labctl api /plays/<play-id>`, which comes about a second later.
 - **The boot**: use `systemd-analyze`, `systemd-analyze critical-chain <unit>`, and `journalctl -b -o short-iso-precise`. The journal's first line is the kernel start in wall-clock time, which lines the boot up with the platform timeline. While a oneshot unit is still running, `systemd-analyze` only prints `Bootup is not yet finished`, but the journal still works.
 - **The learner's first action**: if it depends on an app with a loading state, read that app's status endpoint and logs from inside the playground.
 
-A `noSSH` machine has no `labctl ssh`. Read its journals with `labctl playground machine journal <play-id> <machine> -u <unit> -n 5000` instead. The command follows the log until it is interrupted, and its timestamps have one-second resolution.
+A `noSSH` machine has no `labctl ssh`. Read its journals through the API instead:
+
+```sh
+timeout 30s labctl playground machine journal <play-id> <machine> -u <unit> -n 5000
+```
+
+The command follows the log until it is interrupted, so always cap it with `timeout`.
+The timestamp at the start of each line has one-second resolution. The examiner's messages also have their own `time=` field with milliseconds, so use that field to time the init tasks.
 
 When a long init task prints nothing for each step, don't edit the content. Instead, start an instance from an edited copy of the manifest (`labctl playground start <playground-name> -f <copy> ...`) whose init tasks trace themselves. Use `set -x`, `PS4='+ $(date +%T.%3N) '`, and a `BASH_XTRACEFD` that points to a file. Then the task's stdout stays unchanged for other tasks that read it through `x(.needs.<task>.stdout)`.
 
+The manifest has only the playground's own init tasks. For a challenge, tutorial, or lesson, first merge the init tasks from its `index.md` (the `tasks:` entries with `init: true`) into `playground.initTasks` of the copy, along with any `machines:` and `startupFiles:` that its `playground:` section sets.
+
 Follow the SSH tunnel discipline from the `labs-playgrounds` skill.
 Then destroy the instance and repeat steps 2 and 3 on a second fresh one.
+If the playground pulls a custom image and both runs were warm (or both cold), start up to two more. Stop after four runs in total, even if they are all alike, and say in the report which kind you didn't observe.
 
 ## 4. Find the critical path
 
 Merge the sources into one timeline, in seconds from `createdAt`. Cover every machine and every init task before you choose any findings, and don't stop at the first large gap that explains part of the wait. The timeline has these phases:
 
-- the queue;
-- the pulls (name the slowest machine);
-- the VM preparation;
-- the boot and the boot services;
-- each init task, with its `needs:` waits;
-- Ready;
-- the learner's first action.
+- The queue
+- The pulls (name the slowest machine)
+- The VM preparation
+- The boot and the boot services
+- Each init task, with its `needs:` waits
+- Ready
+- The learner's first action
 
 Start from the last init task to complete and walk back. Ask what it waited for, then what that waited for, and so on, until you reach `createdAt`. Only the steps on this path can shorten the ready time.
 Walk back the same way from the learner's first action when it comes later.
@@ -126,7 +143,8 @@ Then take a second look. Check that the findings cover both phases and every mac
 | 1 | ... | ... | ... | ~X s (measured) | ... |
 ```
 
-- Sort the findings by saving, largest first, and say whether each saving is measured or estimated. Name the task, unit, script, or Dockerfile step involved.
+- If every run was warm, write "no cold run observed" in place of the cold time, and drop the cold column. Do the same for warm when every run was cold.
+- Sort the findings by saving, largest first, and say whether each saving is measured (a fresh instance showed it) or estimated. Name the task, unit, script, or Dockerfile step involved.
 - In the evidence, give the interval, the run, and the timestamps or log lines. Say whether the finding matters, why, and how much.
 - In the trade-offs, list any side effects that a learner or the author would notice. A fix must keep everything that the content teaches and checks. Removing or disabling a component that the learner uses doesn't count as a speedup.
 - After the table, list any races or wrong states that save no time.
