@@ -71,4 +71,4 @@ Follow the SSH tunnel discipline from the `labs-playgrounds` skill: one foregrou
 
 ## 4. Review before done
 
-Once the gym is new or substantially changed and the solver passes, review it with the `labs-review-shell-gym` skill before reporting the work as done.
+Once the gym is new or substantially changed and the solver passes, review it with the `labs-review-content` skill before reporting the work as done.

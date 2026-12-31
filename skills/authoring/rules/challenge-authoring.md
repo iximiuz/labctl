@@ -11,7 +11,7 @@ Practical rules and pitfalls learned from authoring challenges. These complement
 
 ## Review Before Done
 
-When you have created a challenge or substantially changed one, review it with the `labs-review-challenge` skill before reporting the work as done, and fix the blockers it finds.
+When you have created a challenge or substantially changed one, review it with the `labs-review-content` skill before reporting the work as done, and fix the blockers it finds.
 The iximiuz Labs team runs the same review on community submissions, so a challenge that passes it is ready to be submitted.
 Small edits (a typo, a reworded hint) don't need a full review.
 

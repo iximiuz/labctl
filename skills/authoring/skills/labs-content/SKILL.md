@@ -40,7 +40,7 @@ This creates the content on the server (visible only to you until you publish it
 
 Content must exist on the server before it can be pushed.
 Read the generated `index.md` before making the edits the user asked for.
-Once a new challenge or Shell Gym is written and pushed, review it with the `labs-review-challenge` or `labs-review-shell-gym` skill before reporting it as done.
+Once new content is written and pushed, review it with the `labs-review-content` skill before reporting it as done.
 
 ## List what exists
 

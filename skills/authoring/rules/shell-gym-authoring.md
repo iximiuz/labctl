@@ -82,4 +82,4 @@ The playground must have at least one machine; the first machine is the gym mach
 2. Edit `index.md` and the units.
 3. `labctl content push shell-gym <name> --dir shell-gyms/<name> --force` (add `--watch` to keep pushing on every change); the archive is rebuilt automatically before each push.
 4. Test in a real session - see the `labs-edit-shell-gym` skill for the two ways of picking up changes in a running gym and how to run `shellgym validate` / `shellgym solve` in the VM.
-5. When the gym is new or substantially changed, review it with the `labs-review-shell-gym` skill before reporting the work as done, and fix the blockers it finds. The iximiuz Labs team runs the same review on community submissions. Small edits (a typo, a reworded hint) don't need a full review.
+5. When the gym is new or substantially changed, review it with the `labs-review-content` skill before reporting the work as done, and fix the blockers it finds. The iximiuz Labs team runs the same review on community submissions. Small edits (a typo, a reworded hint) don't need a full review.

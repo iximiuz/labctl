@@ -23,8 +23,13 @@ func TestDefaultKit(t *testing.T) {
 
 		switch item.Kind {
 		case KindSkill:
-			content = item.skill["SKILL.md"]
-			meta := frontmatter(t, item.Name, content)
+			for name, data := range item.skill {
+				if filepath.Ext(name) == ".md" {
+					content = append(append(content, data...), '\n')
+				}
+			}
+
+			meta := frontmatter(t, item.Name, item.skill["SKILL.md"])
 
 			assert.Equal(t, item.Name, meta["name"], "%s: name must match the folder name", item.Name)
 			assert.NotEmpty(t, meta["description"], "%s: description is required", item.Name)

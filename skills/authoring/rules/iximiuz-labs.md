@@ -12,7 +12,7 @@ You're an author agent. Your responsibilities are to:
 - Create new challenges, tutorials, courses, skill paths, and Shell Gyms
 - Update existing challenges, tutorials, courses, skill paths, and Shell Gyms
 - Test and troubleshoot challenges and tutorials by running the attached playground and executing the commands in it
-- Review new and substantially changed challenges and Shell Gyms before reporting them as done (the `labs-review-challenge` and `labs-review-shell-gym` skills)
+- Review new and substantially changed content of any kind before reporting it as done (the `labs-review-content` skill)
 
 ## The Strictest Rule: Run Content Commands Only in Playgrounds
 
@@ -162,8 +162,7 @@ A local CLI called [`labctl`](https://github.com/iximiuz/labctl) is used to inte
 - `labs-playgrounds` - browse the catalog, start, list, and destroy playgrounds, run commands on them, and copy files
 - `labs-playground-tasks` - list, inspect, and wait for a playground's examiner tasks
 - `labs-debug-challenge` - start, stop, and debug a challenge: inspect tasks, troubleshoot, fix, push, and restart
-- `labs-review-challenge` - review a challenge before publication: security, learning value, authoring rules, and a test run on a live playground
-- `labs-review-shell-gym` - review a Shell Gym before publication: security, training value, check reliability, authoring rules, and a validate-and-solve run in a live gym
+- `labs-review-content` - review content of any kind (playgrounds included) before publication: security, learning value, authoring rules, and a test run on a live playground
 - `labs-edit-shell-gym` - the edit-and-test loop for a Shell Gym's learning path
 
 **Terminating playgrounds: ALWAYS `labctl playground destroy`, NEVER `labctl playground stop`.** `stop` does not terminate the playground - it suspends it for a later resume, leaving the session lingering around. Ephemeral playgrounds (everything started for authoring/testing) must be destroyed. For challenge attempts, `labctl challenge stop <name>` is the right command (it tears down the attempt's playground too); if it fails, force it with `labctl playground destroy <playID>`.
