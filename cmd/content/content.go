@@ -29,6 +29,7 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		newRemoveCommand(cli),
 		newFeedbackCommand(cli),
 		newCheckCommand(cli),
+		newReviewCommand(cli),
 	)
 
 	return cmd

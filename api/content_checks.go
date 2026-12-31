@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -135,4 +136,57 @@ func (c *Client) GetContentCheckArchive(ctx context.Context, id string) (io.Read
 		return nil, err
 	}
 	return resp.Body, nil
+}
+
+// ContentChange is a published community item compared with its last approved version.
+type ContentChange struct {
+	Kind             string                    `json:"kind" yaml:"kind"`
+	Name             string                    `json:"name" yaml:"name"`
+	Title            string                    `json:"title" yaml:"title"`
+	PageURL          string                    `json:"pageUrl" yaml:"pageUrl"`
+	Status           string                    `json:"status" yaml:"status"`
+	Playground       string                    `json:"playground,omitempty" yaml:"playground,omitempty"`
+	PlaygroundStatus string                    `json:"playgroundStatus,omitempty" yaml:"playgroundStatus,omitempty"`
+	LiveVersion      int64                     `json:"liveVersion" yaml:"liveVersion"`
+	ChangedAt        time.Time                 `json:"changedAt" yaml:"changedAt"`
+	ApprovedVersion  int64                     `json:"approvedVersion,omitempty" yaml:"approvedVersion,omitempty"`
+	ApprovedAt       time.Time                 `json:"approvedAt,omitzero" yaml:"approvedAt,omitempty"`
+	UsedBy           []ContentChangeDependent  `json:"usedBy,omitempty" yaml:"usedBy,omitempty"`
+	Files            []ContentChangeFileChange `json:"files,omitempty" yaml:"files,omitempty"`
+}
+
+type ContentChangeDependent struct {
+	Kind string `json:"kind" yaml:"kind"`
+	Name string `json:"name" yaml:"name"`
+}
+
+type ContentChangeFileChange struct {
+	Path   string `json:"path" yaml:"path"`
+	Status string `json:"status" yaml:"status"`
+	Part   string `json:"part" yaml:"part"`
+	Diff   string `json:"diff,omitempty" yaml:"diff,omitempty"`
+}
+
+func (c *Client) ListContentChanges(ctx context.Context) ([]ContentChange, error) {
+	var changes []ContentChange
+	return changes, c.GetInto(ctx, "/content-checks/changes", nil, nil, &changes)
+}
+
+func (c *Client) GetContentChange(ctx context.Context, kind, name string) (*ContentChange, error) {
+	var change ContentChange
+	return &change, c.GetInto(ctx, contentChangePath(kind, name), nil, nil, &change)
+}
+
+// ApproveContentChange fails if the given version isn't the live one anymore.
+func (c *Client) ApproveContentChange(ctx context.Context, kind, name string, version int64) error {
+	body, err := toJSONBody(map[string]any{"version": version})
+	if err != nil {
+		return err
+	}
+	var change ContentChange
+	return c.PostInto(ctx, contentChangePath(kind, name)+"/approve", nil, nil, body, &change)
+}
+
+func contentChangePath(kind, name string) string {
+	return fmt.Sprintf("/content-checks/changes/%s/%s", pathSegment(kind), pathSegment(name))
 }
