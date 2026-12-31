@@ -419,6 +419,10 @@ func (c *Client) newRequest(
 		if c.sessionID != "" && c.accessToken != "" {
 			req.Header.Set("Authorization", "Basic "+base64Encode(c.sessionID+":"+c.accessToken))
 		}
+		// Only has an effect for the CI accounts of the platform.
+		if region := os.Getenv("IXIMIUZ_PLAY_REGION"); region != "" {
+			req.Header.Set("X-Play-Region", region)
+		}
 	}
 
 	if query != nil {
