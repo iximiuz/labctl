@@ -12,7 +12,7 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		Short: `Print the version of labctl`,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cli.PrintOut(cli.Version() + "\n")
+			cli.PrintOut("%s\n", cli.Version())
 			return nil
 		},
 	}

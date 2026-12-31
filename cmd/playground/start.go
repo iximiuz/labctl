@@ -315,9 +315,9 @@ func runStartPlayground(ctx context.Context, cli labcli.CLI, opts *startOptions)
 		var playResponse *api.Play
 		playResponse, err = cli.Client().SetPlayTitle(ctx, play.ID, opts.title)
 		if err != nil {
-			cli.PrintAux(fmt.Sprintf("Unable to set title: %s, exception: %s\n", opts.title, err.Error()))
+			cli.PrintAux("Unable to set title: %s, exception: %s\n", opts.title, err.Error())
 		} else {
-			cli.PrintAux(fmt.Sprintf("Title set: %s\n", playResponse.Title))
+			cli.PrintAux("Title set: %s\n", playResponse.Title)
 		}
 	}
 
