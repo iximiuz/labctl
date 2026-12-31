@@ -16,7 +16,7 @@ var _ pflag.Value = (*content.ContentKind)(nil)
 
 func NewCommand(cli labcli.CLI) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "content <create|list|pull|files|sync|rm|feedback> <content-name> [flags]",
+		Use:     "content <create|list|pull|files|sync|rm|feedback|check> <content-name> [flags]",
 		Aliases: []string{"c", "contents"},
 		Short:   "Author and manage content (challenge, tutorial, course, etc.)",
 	}
@@ -28,6 +28,7 @@ func NewCommand(cli labcli.CLI) *cobra.Command {
 		newPushCommand(cli),
 		newRemoveCommand(cli),
 		newFeedbackCommand(cli),
+		newCheckCommand(cli),
 	)
 
 	return cmd
