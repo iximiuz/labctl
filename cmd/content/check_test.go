@@ -40,7 +40,7 @@ func TestCheckFetch(t *testing.T) {
 
 	server := newCheckServer(t, map[string]string{
 		"GET /api/content-checks/batches/b1": `{"id":"b1","runs":[
-			{"id":"r1","kind":"lesson","name":"course/module/lesson","tier":"free","status":"passed","flaky":true,"attempt":2,"region":"eu"},
+			{"id":"r1","kind":"lesson","name":"course/module/lesson","tier":"free","status":"passed","flaky":true,"attempt":2,"region":"eu","unlisted":true,"flags":["outdated"]},
 			{"id":"r2","kind":"lesson","name":"course/module/other","tier":"free","status":"passed","attempt":1}
 		]}`,
 		"GET /api/content-checks/runs/r1/archive": archive.String(),
@@ -63,7 +63,7 @@ func TestCheckFetch(t *testing.T) {
 
 	summary, err := os.ReadFile(filepath.Join(dir, "SUMMARY.md"))
 	require.NoError(t, err)
-	for _, want := range []string{"passed (flaky)", "Region: eu", "Playgrounds: play-1", "FAIL the first time", "Playgrounds: play-2"} {
+	for _, want := range []string{"passed (flaky)", "Content: not listed, outdated", "Region: eu", "Playgrounds: play-1", "FAIL the first time", "Playgrounds: play-2"} {
 		require.Contains(t, string(summary), want)
 	}
 
@@ -90,6 +90,18 @@ func TestCheckWarnings(t *testing.T) {
 	out, err = runCheckCommand(server, "check", "show", "r1")
 	require.NoError(t, err)
 	require.Contains(t, out, "warnings:\n  - premium on the site\n")
+}
+
+func TestCheckLabels(t *testing.T) {
+	for want, run := range map[string]api.ContentCheckRun{
+		"":                     {Published: true},
+		"draft":                {},
+		"not listed":           {Unlisted: true},
+		"outdated":             {Published: true, Flags: []string{"outdated"}},
+		"not listed, outdated": {Unlisted: true, Flags: []string{"outdated"}},
+	} {
+		require.Equal(t, want, checkLabels(&run))
+	}
 }
 
 func TestCheckStartRegion(t *testing.T) {

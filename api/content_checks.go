@@ -21,6 +21,8 @@ type ContentCheckRun struct {
 	PageURL        string             `json:"pageUrl" yaml:"pageUrl"`
 	Official       bool               `json:"official" yaml:"official"`
 	Published      bool               `json:"published" yaml:"published"`
+	Unlisted       bool               `json:"unlisted" yaml:"unlisted"` // not in the catalog, but opens by a direct link
+	Flags          []string           `json:"flags,omitempty" yaml:"flags,omitempty"`
 	ContentVersion int64              `json:"contentVersion" yaml:"contentVersion"`
 	Tier           string             `json:"tier" yaml:"tier"`
 	AsFreeTierUser bool               `json:"asFreeTierUser" yaml:"asFreeTierUser"`

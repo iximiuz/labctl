@@ -181,7 +181,7 @@ func runCheckList(ctx context.Context, cli labcli.CLI, opts api.ListContentCheck
 		}
 	}
 
-	return printItems(cli, output, runs, []string{"RUN ID", "KIND", "NAME", "TIER", "STATUS", "QUEUED", "REASON"},
+	return printItems(cli, output, runs, []string{"RUN ID", "KIND", "NAME", "TIER", "STATUS", "QUEUED", "LABELS", "REASON"},
 		func(r api.ContentCheckRun) []string {
 			status := r.Status
 			if r.Flaky {
@@ -190,7 +190,7 @@ func runCheckList(ctx context.Context, cli labcli.CLI, opts api.ListContentCheck
 			if r.Smoke {
 				status += " (smoke)"
 			}
-			return []string{r.ID, r.Kind, r.Name, r.Tier, status, humanize.Time(r.QueuedAt), shorten(checkReason(&r))}
+			return []string{r.ID, r.Kind, r.Name, r.Tier, status, humanize.Time(r.QueuedAt), checkLabels(&r), shorten(checkReason(&r))}
 		})
 }
 
@@ -453,6 +453,9 @@ func writeCheckFile(target string, content io.Reader) error {
 func describeCheckRun(w io.Writer, run *api.ContentCheckRun, dir string) error {
 	fmt.Fprintf(w, "\n## %s %s (%s tier): %s\n\n", run.Kind, run.Name, run.Tier, checkOutcome(run))
 	fmt.Fprintf(w, "- Run: %s, attempt %d, %s\n", run.ID, run.Attempt, run.StartedAt.Format(time.RFC3339))
+	if labels := checkLabels(run); labels != "" {
+		fmt.Fprintf(w, "- Content: %s\n", labels)
+	}
 	if run.Region != "" {
 		fmt.Fprintf(w, "- Region: %s\n", run.Region)
 	}
@@ -517,6 +520,17 @@ func checkOutcome(run *api.ContentCheckRun) string {
 		outcome += " - " + reason
 	}
 	return outcome
+}
+
+// checkLabels tells what is special about the content: "draft" or "not listed", and its flags ("outdated", etc.).
+func checkLabels(run *api.ContentCheckRun) string {
+	labels := run.Flags
+	if run.Unlisted {
+		labels = append([]string{"not listed"}, labels...)
+	} else if !run.Published {
+		labels = append([]string{"draft"}, labels...)
+	}
+	return strings.Join(labels, ", ")
 }
 
 // checkReason tells what is wrong with the run. A run with warnings can still be a passed one.
