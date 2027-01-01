@@ -27,6 +27,7 @@ type ContentCheckRun struct {
 	Region         string             `json:"region,omitempty" yaml:"region,omitempty"`
 	Status         string             `json:"status" yaml:"status"`
 	Reason         string             `json:"reason,omitempty" yaml:"reason,omitempty"`
+	Warnings       []string           `json:"warnings,omitempty" yaml:"warnings,omitempty"`
 	Smoke          bool               `json:"smoke" yaml:"smoke"`
 	Flaky          bool               `json:"flaky" yaml:"flaky"`
 	NotStarted     bool               `json:"notStarted" yaml:"notStarted"`

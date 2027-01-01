@@ -74,6 +74,24 @@ func TestCheckFetch(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(filepath.Dir(dir), "evil.txt"))
 }
 
+func TestCheckWarnings(t *testing.T) {
+	passed := `{"id":"r1","kind":"challenge","name":"docker-101","tier":"free","status":"passed","warnings":["premium on the site"]}`
+	failed := `{"id":"r2","kind":"challenge","name":"docker-102","tier":"free","status":"failed","reason":"timed out","warnings":["wrong region"]}`
+	server := newCheckServer(t, map[string]string{
+		"GET /api/content-checks/runs":    `[` + passed + `,` + failed + `]`,
+		"GET /api/content-checks/runs/r1": passed,
+	})
+
+	out, err := runCheckCommand(server, "check", "list")
+	require.NoError(t, err)
+	require.Contains(t, out, "premium on the site")
+	require.Contains(t, out, "timed out; wrong region")
+
+	out, err = runCheckCommand(server, "check", "show", "r1")
+	require.NoError(t, err)
+	require.Contains(t, out, "warnings:\n  - premium on the site\n")
+}
+
 func TestCheckStartRegion(t *testing.T) {
 	var body string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

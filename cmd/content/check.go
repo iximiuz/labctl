@@ -190,7 +190,7 @@ func runCheckList(ctx context.Context, cli labcli.CLI, opts api.ListContentCheck
 			if r.Smoke {
 				status += " (smoke)"
 			}
-			return []string{r.ID, r.Kind, r.Name, r.Tier, status, humanize.Time(r.QueuedAt), shorten(r.Reason)}
+			return []string{r.ID, r.Kind, r.Name, r.Tier, status, humanize.Time(r.QueuedAt), shorten(checkReason(&r))}
 		})
 }
 
@@ -513,10 +513,19 @@ func checkOutcome(run *api.ContentCheckRun) string {
 	if run.Smoke {
 		outcome += " (smoke)"
 	}
-	if run.Reason != "" {
-		outcome += " - " + run.Reason
+	if reason := checkReason(run); reason != "" {
+		outcome += " - " + reason
 	}
 	return outcome
+}
+
+// checkReason tells what is wrong with the run. A run with warnings can still be a passed one.
+func checkReason(run *api.ContentCheckRun) string {
+	reasons := run.Warnings
+	if run.Reason != "" {
+		reasons = append([]string{run.Reason}, reasons...)
+	}
+	return strings.Join(reasons, "; ")
 }
 
 func checkRunURL(cli labcli.CLI, id string) string {
