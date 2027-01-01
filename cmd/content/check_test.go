@@ -74,6 +74,20 @@ func TestCheckFetch(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(filepath.Dir(dir), "evil.txt"))
 }
 
+func TestCheckStartRegion(t *testing.T) {
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		body = string(data)
+		io.WriteString(w, `{"id":"b1"}`)
+	}))
+	defer server.Close()
+
+	_, err := runCheckCommand(server, "check", "start", "challenge", "docker-101", "--region", "ap")
+	require.NoError(t, err)
+	require.JSONEq(t, `{"kind":"challenge","name":"docker-101","region":"ap"}`, body)
+}
+
 func TestCheckStartWait(t *testing.T) {
 	for _, tc := range []struct {
 		status  string

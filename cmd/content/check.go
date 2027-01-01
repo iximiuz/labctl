@@ -52,10 +52,13 @@ it can be solved. Authors can check their own content.`,
 }
 
 func newCheckStartCommand(cli labcli.CLI) *cobra.Command {
-	var wait bool
+	var (
+		region string
+		wait   bool
+	)
 
 	cmd := &cobra.Command{
-		Use:   "start [--wait] <kind> <name>",
+		Use:   "start [flags] <kind> <name>",
 		Short: "Check a challenge, tutorial, course, lesson, shell gym, or playground now",
 		Long: `Check a challenge, tutorial, course, lesson, shell gym, or playground now.
 
@@ -64,20 +67,21 @@ of a single lesson is <course>/<module>/<lesson>.`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completion.ContentArgs(cli),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return labcli.WrapStatusError(runCheckStart(cmd.Context(), cli, args[0], args[1], wait))
+			return labcli.WrapStatusError(runCheckStart(cmd.Context(), cli, args[0], args[1], region, wait))
 		},
 	}
+	cmd.Flags().StringVar(&region, "region", "", "Region to check in: eu, am, or ap (default: any)")
 	cmd.Flags().BoolVar(&wait, "wait", false, "Wait for the check to finish, and fail if it didn't pass")
 	return cmd
 }
 
-func runCheckStart(ctx context.Context, cli labcli.CLI, kind, name string, wait bool) error {
+func runCheckStart(ctx context.Context, cli labcli.CLI, kind, name, region string, wait bool) error {
 	kind, err := checkedKind(kind)
 	if err != nil {
 		return err
 	}
 
-	batch, err := cli.Client().StartContentCheck(ctx, kind, name)
+	batch, err := cli.Client().StartContentCheck(ctx, kind, name, region)
 	if err != nil {
 		return fmt.Errorf("couldn't start the check: %w", err)
 	}

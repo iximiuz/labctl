@@ -73,8 +73,9 @@ type ContentCheckBatch struct {
 	Runs []ContentCheckRun `json:"runs,omitempty" yaml:"runs,omitempty"`
 }
 
-func (c *Client) StartContentCheck(ctx context.Context, kind, name string) (*ContentCheckBatch, error) {
-	body, err := toJSONBody(map[string]any{"kind": kind, "name": name})
+// StartContentCheck checks the content in the given region. Without one, the platform chooses it.
+func (c *Client) StartContentCheck(ctx context.Context, kind, name, region string) (*ContentCheckBatch, error) {
+	body, err := toJSONBody(map[string]any{"kind": kind, "name": name, "region": region})
 	if err != nil {
 		return nil, err
 	}
